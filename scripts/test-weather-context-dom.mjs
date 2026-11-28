@@ -338,3 +338,79 @@ test("inal seasonal result separates selected year and history, keeps controls, 
   assert.ok(root.querySelector('[name=year]')); assert.ok(root.querySelector('[name=name]'));
   stop(); dom.window.close();
 });
+
+test("inal seasonal meaning check leads with the term's claim, history counts, a short reference, and a collapsible yearly table", async () => {
+  const sample = { mean: 10, days: 14, expected: 14 };
+  const data = {
+    ok: true,
+    name: "입동",
+    meaning: "겨울이 시작된다",
+    question: "입동, 앞뒤 일주일과 얼마나 다를까?",
+    station: { name: "<img src=x>" },
+    thisYear: true,
+    selected: {
+      year: 2026,
+      date: "2026-11-07",
+      value: 4.9,
+      adjacent: sample,
+      before: sample,
+      after: sample,
+      diff: -5.2,
+      change: -1.4,
+      meaning: {
+        kind: "season",
+        status: "fails",
+        headline: "실제 겨울은 입동보다 13일 늦게 시작한 것으로 보여요 (11월 20일, 잠정)",
+        note: "잠정: 1월 31일까지 확정돼요.",
+        short: "11월 20일 (+13일)",
+      },
+    },
+    meaningHistory: {
+      question: "입동에 정말 겨울이 시작될까?",
+      from: 1970,
+      to: 2025,
+      years: 56,
+      holds: 0,
+      near: 6,
+      unavailable: 0,
+      early: { from: 1970, to: 1979, years: 10, holds: 0, metricLabel: "11월 25일" },
+      recent: { from: 2016, to: 2025, years: 10, holds: 0, metricLabel: "12월 4일" },
+      metric: { label: "평균 실제 시작일" },
+      method: "기상청 기상학적 계절 정의",
+    },
+    history: { years: 56, meanDiff: 0.7, from: 1970, to: 2025, eligibleYears: 56, excluded: 0 },
+    calendar: { method: "날짜 계산 근거", links: ["https://example.test"] },
+    points: [
+      { date: "2025-11-07", value: 8, adjacent: sample, diff: 1, meaning: { kind: "season", status: "fails", short: "11월 29일 (+22일)" } },
+      { date: "2024-11-07", value: 7, adjacent: { mean: 7, days: 10, expected: 14 }, diff: 0, meaning: { kind: "season", status: "holds", short: "11월 5일" } },
+    ],
+    available: {},
+    policy: "계산 정책",
+  };
+  const { root, dom } = setup(() => data);
+  const stop = mountWeatherContext(root, { mode: "season", station: "402", showEvidence: false });
+  await ready(root);
+  assert.match(root.textContent, /입동에 정말 겨울이 시작될까\?/);
+  assert.match(root.textContent, /입동: 겨울이 시작된다/);
+  assert.match(root.textContent, /이름과 달랐음/);
+  assert.match(root.textContent, /실제 겨울은 입동보다 13일 늦게/);
+  assert.match(root.textContent, /0\/56년 맞음/);
+  assert.match(root.textContent, /1970년대[\s\S]*0\/10년 맞음[\s\S]*11월 25일/);
+  assert.match(root.textContent, /최근 10년[\s\S]*0\/10년 맞음[\s\S]*12월 4일/);
+  assert.match(root.textContent, /그날 기온 숫자 \(참고\)/);
+  assert.match(root.textContent, /선택한 해|올해/);
+  assert.match(root.textContent, /일평균 4\.9℃/);
+  const details = root.querySelector(".wc-result details");
+  assert.ok(details);
+  assert.match(details.querySelector("summary").textContent, /해마다 결과 보기/);
+  assert.match(details.textContent, /아님 · 11월 29일/);
+  assert.match(details.textContent, /맞음 · 11월 5일/);
+  assert.equal(root.querySelector("img"), null);
+  // evidence (method, calendar links, policy) stays inside the optional table on mobile, not as source/grid chrome
+  assert.equal(root.querySelector(".wc-result a"), null);
+  assert.doesNotMatch(root.textContent, /계산 정책|날짜 계산 근거|example\.test/);
+  assert.ok(root.querySelector("[name=year]"));
+  assert.ok(root.querySelector("[name=name]"));
+  stop();
+  dom.window.close();
+});

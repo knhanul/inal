@@ -58,3 +58,12 @@ API 세 개는 읽기 전용 GET이며 기존 수집·로그인·저장 스키�
 
 ## inal 표시 정책 (2026-11-08)
 사용자 선호: inal은 핵심 정보만, weather WEB은 풍부한 근거 표시. 모바일 소비자는 `showEvidence: false`로 비교 결과를 렌더링하며 상세 출처/표본수/격자/임계값/알고리즘/근거 표를 DOM에 넣지 않습니다. 기본 상세 렌더링과 API/계산은 유지합니다. 날짜·단위·예보/실황 구분, 배틀 선택과 항목별 숫자/이유, 자료 없음과 일부 자료의 잠정 안내는 유지합니다.
+
+## 2026-11-28 절기 의미 검증 (inal 화면)
+
+계산은 weather-hub `/api/stats/context-season`이 합니다. inal은 프록시로 그대로 전달하고, `public/weather-context.mjs`가 추가 필드만 그립니다. `season-meaning.mjs`를 복사하거나 휴대폰에서 다시 계산하지 않습니다.
+
+- 쓰는 필드: `meaning`, `selected.meaning`, `points[].meaning`, `meaningHistory` (`question`, `holds`/`years`, `early` 1970년대, `recent` 최근 10년, `method`).
+- 모바일(`showEvidence: false`) 절기 화면: 질문·이름의 뜻·상태 배지·한 줄 결론·N/전체 맞음·1970년대 vs 최근 10년 → 짧은 '참고' 기온 숫자 → 접는 해마다 표(의미 검증 열). 판정 기준·달력 출처 링크는 넣지 않습니다.
+- 검증할 주장이 없는 절기(춘분 등)는 예전처럼 주변 기온 비교만 보여 주고, 표는 넣지 않습니다(기존 핵심정보 정책 유지).
+- 오늘 비교·날씨 배틀 화면은 바꾸지 않았습니다.
