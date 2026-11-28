@@ -24,6 +24,12 @@ export function getStationById(stationId: string): StationInfo {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 
+/**
+ * 공식 일자료(ASOS 일자료)가 시작하는 해. 일자료로 세는 비교(연도별·지역별·질문 카드·주말 비)는 여기서부터 부른다.
+ * 시간 관측(정시 기온·습도·바람, 열대야·출퇴근 같은 시각 단위 지표)은 서버(rt/*)가 1990년부터라 이 값을 쓰지 않는다.
+ */
+export const DAILY_FROM_YEAR = 1970;
+
 export const WEATHER_ENDPOINTS = {
   now: (station: string) => `${API_BASE}/rt/now?station=${encodeURIComponent(station)}`,
   today: (station: string) => `${API_BASE}/rt/today?station=${encodeURIComponent(station)}`,
@@ -36,9 +42,15 @@ export const WEATHER_ENDPOINTS = {
   similar: (station: string) => `${API_BASE}/rt/similar?station=${encodeURIComponent(station)}`,
   stories: (station: string) => `${API_BASE}/rt/stories?station=${encodeURIComponent(station)}`,
   seasons: (station: string, basis: BasisId = 'all') => `${API_BASE}/rt/seasons?station=${encodeURIComponent(station)}&basis=${encodeURIComponent(basis)}`,
-  yearly: (station: string, metric = 'avg_temp') => `${API_BASE}/stats/yearly?station=${encodeURIComponent(station)}&metric=${encodeURIComponent(metric)}`,
-  regionStats: (stations = '108,159,184') => `${API_BASE}/stats/region?stations=${encodeURIComponent(stations)}`,
-  dateWeather: (station: string, month: number, day: number) => `${API_BASE}/stats/date-weather?stn=${encodeURIComponent(station)}&cal=solar&m=${month}&d=${day}&period=recent10&part=daily`,
+  yearly: (station: string, metric = 'avg_temp') => `${API_BASE}/stats/yearly?station=${encodeURIComponent(station)}&metric=${encodeURIComponent(metric)}&from=${DAILY_FROM_YEAR}`,
+  regionStats: (stations = '108,159,184') => `${API_BASE}/stats/region?stations=${encodeURIComponent(stations)}&from=${DAILY_FROM_YEAR}`,
+  /** 더위가 더 일찍? — 응답의 firstDeltaLong 이 일자료 첫해부터 온전한 해 8개 이상인 가장 이른 연대(서울은 1970년대) 기준이다. */
+  lifeHeat: (station: string) => `${API_BASE}/stats/life/heat?station=${encodeURIComponent(station)}`,
+  /** 주말에 비가 더 올까? — from 을 주면 그 해부터, 안 주면 서버 기본(1990~). */
+  lifeWeekend: (station: string, from?: number) =>
+    `${API_BASE}/stats/life/weekend?station=${encodeURIComponent(station)}${from ? `&from=${from}` : ''}`,
+  /** 같은 월·일: period=recent10(최근 10년) 또는 all(전체 — 일자료 첫해 1970부터). */
+  dateWeather: (station: string, month: number, day: number, period: 'recent10' | 'all' = 'recent10') => `${API_BASE}/stats/date-weather?stn=${encodeURIComponent(station)}&cal=solar&m=${month}&d=${day}&period=${period}&part=daily`,
   dateBattle: (station: string, battleCases: Array<{ month: number; day: number }>) => {
     const ids = ['A', 'B', 'C', 'D'] as const;
     const cases = battleCases

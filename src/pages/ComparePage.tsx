@@ -1,7 +1,7 @@
 import React from 'react';
 import type { BasisId } from '../types/api';
 import type { BottomSheetDetailPayload } from '../types/viewmodel';
-import { BASIS_OPTIONS, getStationById } from '../api/endpoints';
+import { BASIS_OPTIONS, DAILY_FROM_YEAR, getStationById } from '../api/endpoints';
 import {
   useRtRegionsQuery,
   useRtNowQuery,
@@ -188,6 +188,20 @@ export const ComparePage: React.FC<ComparePageProps> = ({
           primaryText: formatTemp(r.value),
         }))}
       >
+        {(view.deltaLine || view.decadeLine) && (
+          <div className="space-y-1 rounded-xl border border-inal-border bg-inal-surfaceSubtle/60 px-3 py-2" data-testid="yearly-decades">
+            {view.deltaLine && (
+              <p className="break-keep text-[11px] font-bold leading-snug text-inal-text">
+                {view.deltaLine}
+              </p>
+            )}
+            {view.decadeLine && (
+              <p className="break-keep text-[10px] font-medium leading-snug tabular-nums text-inal-textMuted">
+                10년 평균 · {view.decadeLine}
+              </p>
+            )}
+          </div>
+        )}
         {view.rows.length > 5 && (
           <button
             type="button"
@@ -208,15 +222,26 @@ export const ComparePage: React.FC<ComparePageProps> = ({
 
     const raw = regionStatsQuery.data.data;
     const rawAny = raw as unknown as {
+      fromYear?: number;
+      toYear?: number;
       metrics?: Array<{
         metric?: { id?: string; label?: string; unit?: string };
+        commonYears?: number[];
         stations?: Array<{
           station_id: string;
           mean?: number | null;
-          delta?: { delta?: number | null; recent?: { mean?: number | null } };
+          delta?: { delta?: number | null; baseline?: { label?: string; from?: number; to?: number }; recent?: { mean?: number | null; from?: number; to?: number } };
         }>;
       }>;
     };
+    // 평균은 일자료 첫해(1970)부터의 공통 연도 평균. 변화량은 서버가 정한 기준 연대(지금은 1990년대) 대비 최근 10년이라
+    // 이름·기간을 서버 응답에서 읽어 그대로 적는다(고정 문구 금지).
+    const firstDelta = rawAny.metrics?.[0]?.stations?.find((st) => st.delta?.baseline)?.delta;
+    const deltaBaseLabel = firstDelta?.baseline?.label || '1990년대';
+    const deltaBaseRange = firstDelta?.baseline?.from && firstDelta?.baseline?.to ? `${firstDelta.baseline.from}~${firstDelta.baseline.to}` : '1990~1999';
+    const deltaRecentRange = firstDelta?.recent?.from && firstDelta?.recent?.to ? `${firstDelta.recent.from}~${firstDelta.recent.to}` : '최근 10년';
+    const commonYears = rawAny.metrics?.[0]?.commonYears;
+    const commonRange = commonYears && commonYears.length ? `${commonYears[0]}~${commonYears[commonYears.length - 1]}년` : `${rawAny.fromYear ?? DAILY_FROM_YEAR}년~`;
     const tableRows = raw.table?.rows || [];
     const mappedRows =
       tableRows.length > 0
@@ -225,7 +250,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
             title: String(r.metric || `항목 ${idx + 1}`),
             subtitle: `부산 ${r.m159 ?? '-'}${r.unit ?? ''} (${r.d159 ?? '-'}) · 제주 ${r.m184 ?? '-'}${r.unit ?? ''} (${r.d184 ?? '-'})`,
             primaryText: `서울 ${r.m108 ?? '-'}${r.unit ?? ''}`,
-            secondaryText: `90년대 대비 ${r.d108 ?? '-'}${r.unit ?? ''}`,
+            secondaryText: `${deltaBaseLabel} 대비 ${r.d108 ?? '-'}${r.unit ?? ''}`,
           }))
         : (rawAny.metrics || []).slice(0, 5).map((m, idx) => {
             const unit = m.metric?.unit || '';
@@ -248,16 +273,16 @@ export const ComparePage: React.FC<ComparePageProps> = ({
               title: m.metric?.label || `항목 ${idx + 1}`,
               subtitle: `부산 ${fmtVal(s159)} (${fmtDelta(s159)}) · 제주 ${fmtVal(s184)} (${fmtDelta(s184)})`,
               primaryText: `서울 ${fmtVal(s108)}`,
-              secondaryText: `90년대 대비 ${fmtDelta(s108)}`,
+              secondaryText: `${deltaBaseLabel} 대비 ${fmtDelta(s108)}`,
             };
           });
 
     return (
       <ComparisonCard
         badgeText="지역별 비교"
-        title="서울 · 부산 · 제주 — 1990년대 대비 최근 10년 기후 비교"
-        summary="1990년대 vs 최근 10년(2016~2025) 평균"
-        provenance={{ kind: 'stats', sourceName: raw.source || 'ASOS 공식 일자료', referenceTime: '1990~2025' }}
+        title={`서울 · 부산 · 제주 — ${commonRange} 평균과 ${deltaBaseLabel} 대비 변화`}
+        summary={`평균은 ${commonRange} 공통 연도 · 변화는 ${deltaBaseRange}년 → ${deltaRecentRange}년 비교`}
+        provenance={{ kind: 'stats', sourceName: raw.source || 'ASOS 공식 일자료', referenceTime: commonRange }}
         rows={mappedRows}
         onOpenDetail={onOpenDetail}
       />
@@ -422,12 +447,16 @@ export const ComparePage: React.FC<ComparePageProps> = ({
                   active ? 'bg-inal-accent text-white shadow-sm' : 'bg-inal-surfaceSubtle text-inal-textMuted hover:text-inal-text'
                 }`}
               >
-                {opt.label}
+                {opt.id === 'all' ? '전체' : opt.label}
               </button>
             );
           })}
         </div>
       </div>
+
+      <p className="px-1 text-[10px] leading-snug text-inal-textSoft" data-testid="basis-note">
+        '전체'는 시간별 관측 카드(한눈에 보기·과거 평균 비교·날씨 기록)에서는 1990년 이후이고, 연도별·지역별 비교는 일자료가 시작된 {DAILY_FROM_YEAR}년부터 봐요.
+      </p>
 
       <CardCarousel cardLabels={COMPARE_CARD_LABELS} ariaLabel="과거 및 지역 비교 카드 목록">
         {[

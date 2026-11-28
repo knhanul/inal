@@ -14,8 +14,13 @@ import type {
   ApiCalendarEvent,
 } from '../types/api';
 
-/** 특정일 종류별 기본 시작 연도(양력 날짜의 해). 수능은 1995학년도부터, 학력고사는 1982학년도부터. */
+/**
+ * 특정일 종류별 기본 시작 연도(양력 날짜의 해).
+ * 수능일(학력고사)은 한 계열(suneung)로 이어 학력고사 첫 시행(1981-11-24, 1982학년도)부터 본다 — 웹과 같다.
+ * csat·hakryeok 를 따로 부르는 옛 주소도 그대로 열린다.
+ */
 export const SERIES_DEFAULT_FROM: Record<string, number> = {
+  suneung: 1981,
   csat: 1994,
   hakryeok: 1981,
   holiday: 1990,
@@ -23,6 +28,7 @@ export const SERIES_DEFAULT_FROM: Record<string, number> = {
 };
 
 export const SERIES_KIND_LABEL: Record<string, string> = {
+  suneung: '수능일(학력고사)',
   csat: '대학수학능력시험',
   hakryeok: '학력고사',
   holiday: '명절·기념일',
@@ -36,7 +42,7 @@ export interface SeriesTarget {
 }
 
 export function isExamKind(kind: string): boolean {
-  return kind === 'csat' || kind === 'hakryeok';
+  return kind === 'suneung' || kind === 'csat' || kind === 'hakryeok';
 }
 
 /** 특정일 종류의 기본 시작 연도. 모르는 종류는 1990년(달력 자료가 시작하는 해). */
@@ -46,12 +52,13 @@ export function defaultSeriesFrom(kind: string): number {
 
 /**
  * 달력 칩(한 해의 특정일) → 이 화면이 열 대상.
- * 수능·학력고사는 시행일마다 이름이 달라(2027학년도 수능 …) 이름으로 좁히지 않고 종류 전체를 본다.
+ * 수능·학력고사는 시행일마다 이름이 달라(2027학년도 수능 …) 이름으로 좁히지 않고 한 계열 전체(suneung)를 본다.
  * 명절·직접 추가는 이름까지 좁힌다(설날과 추석이 섞이지 않게).
  */
 export function seriesTargetForEvent(event: Pick<ApiCalendarEvent, 'kind' | 'label'>): SeriesTarget {
   const kind = String(event.kind || '');
-  if (isExamKind(kind)) return { kind };
+  // 수능·학력고사는 한 계열(suneung)로 이어 본다(서버가 두 종류를 합쳐 준다).
+  if (isExamKind(kind)) return { kind: 'suneung' };
   const label = (event.label || '').trim();
   return label ? { kind, label } : { kind };
 }

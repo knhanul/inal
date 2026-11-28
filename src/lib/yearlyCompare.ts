@@ -12,6 +12,10 @@ export interface YearlyCompareView {
   title: string;
   summary: string;
   hiddenCount: number;
+  /** 기준 연대 → 최근 10년 문장. 예: '1970~1979년 평균 6.3℃ → 2016~2025년 평균 7.9℃ (+1.6℃)'. 서버 delta 가 없으면 null. */
+  deltaLine: string | null;
+  /** 10년 단위 평균 한 줄. 예: '1970년대 6.3℃ · 1980년대 6.6℃ · …'. 온전한 연대만. 없으면 null. */
+  decadeLine: string | null;
 }
 
 const BASIS_YEARS: Record<BasisId, number | null> = { all: null, r10: 10, r5: 5 };
@@ -50,6 +54,14 @@ export function buildYearlyCompareView(
     const lo = withValue.reduce((a, b) => ((b.value as number) < (a.value as number) ? b : a));
     summary = `${range} ${withValue.length}개 해 평균 ${fmt(mean)} · 가장 높은 해 ${hi.year}년 ${fmt(hi.value as number)} · 가장 낮은 해 ${lo.year}년 ${fmt(lo.value as number)}`;
   }
+  const unit = raw.metric?.unit || anyRaw.metric?.unit || '℃';
+  const d = raw.delta;
+  const deltaLine =
+    d && d.available && finite(d.delta) && finite(d.baseline?.mean) && finite(d.recent?.mean)
+      ? `${d.baseline.from}~${d.baseline.to}년 평균 ${d.baseline.mean.toFixed(1)}${unit} → ${d.recent.from}~${d.recent.to}년 평균 ${d.recent.mean.toFixed(1)}${unit} (${d.delta > 0 ? '+' : ''}${d.delta.toFixed(1)}${unit})`
+      : null;
+  const decades = (raw.decadeMeans || []).filter((m) => finite(m.mean) && (!m.status || m.status === 'complete'));
+  const decadeLine = decades.length ? decades.map((m) => `${m.label} ${(m.mean as number).toFixed(1)}${unit}`).join(' · ') : null;
   return {
     periodLabel,
     metricLabel,
@@ -60,5 +72,7 @@ export function buildYearlyCompareView(
     title: `${stationName} ${periodLabel} ${metricLabel} · ${range}`,
     summary,
     hiddenCount: rows.length - shown.length,
+    deltaLine,
+    decadeLine,
   };
 }

@@ -50,3 +50,24 @@ test('ComparePage no longer hardcodes 1990/2025 or slices to five without a way 
   assert.doesNotMatch(card, /1990|2025|slice\(-5\)/);
   assert.match(card, /buildYearlyCompareView\(raw, basis/); assert.match(card, /aria-expanded/);
 });
+
+// 일자료 첫해(1970)부터 부르는 연도별 비교 — 서울 11월 전체(2026-11-28 /api/stats/yearly?from=1970 의 값).
+const api70 = { ok: true, period: { key: 'month:11', label: '11월 전체' }, metric: { label: '평균기온', unit: '℃' }, fromYear: 1970, toYear: 2026,
+  rows: Array.from({ length: 57 }, (_, i) => ({ year: 1970 + i, value: 7 + (i % 5) / 10, days: 30, obs: 30 })),
+  delta: { baseline: { from: 1970, to: 1979, label: '1970년대', mean: 6.3 }, recent: { from: 2016, to: 2025, mean: 7.9 }, available: true, delta: 1.6, unit: '℃' },
+  decadeMeans: [
+    { decade: 1970, label: '1970년대', from: 1970, to: 1979, mean: 6.3, n: 10, status: 'complete' },
+    { decade: 1980, label: '1980년대', from: 1980, to: 1989, mean: 6.6, n: 10, status: 'complete' },
+    { decade: 2020, label: '2020년대', from: 2020, to: 2029, mean: 8.6, n: 6, status: 'ongoing' },
+  ] };
+test('1970부터 받으면 전체 57개 해, 제목은 1970~2026년, 기준 연대 문장과 10년 평균(온전한 연대만)', () => {
+  const v = buildYearlyCompareView(api70, 'all', '서울');
+  assert.equal(v.title, '서울 11월 평균기온 · 1970~2026년');
+  assert.equal(v.rows.length, 57);
+  assert.equal(v.deltaLine, '1970~1979년 평균 6.3℃ → 2016~2025년 평균 7.9℃ (+1.6℃)');
+  assert.equal(v.decadeLine, '1970년대 6.3℃ · 1980년대 6.6℃');
+});
+test('서버가 delta·decadeMeans 를 안 주면 문장은 만들지 않는다', () => {
+  const v = buildYearlyCompareView(api, 'all', '서울');
+  assert.equal(v.deltaLine, null); assert.equal(v.decadeLine, null);
+});

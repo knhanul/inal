@@ -38,6 +38,8 @@ import type {
   ApiStatsDateWeatherResponse,
   ApiStatsDateBattleResponse,
   ApiStatsHighlightsResponse,
+  ApiStatsLifeHeatResponse,
+  ApiStatsLifeWeekendResponse,
   BasisId,
 } from '../types/api';
 
@@ -54,7 +56,9 @@ export const weatherQueryKeys = {
   seasons: (station: string, basis: BasisId) => ['weather', 'rt', 'seasons', station, basis] as const,
   yearly: (station: string, metric: string) => ['weather', 'stats', 'yearly', station, metric] as const,
   regionStats: (stations: string) => ['weather', 'stats', 'region', stations] as const,
-  dateWeather: (station: string, month: number, day: number) => ['weather', 'stats', 'date-weather', station, month, day] as const,
+  dateWeather: (station: string, month: number, day: number, period: string = 'recent10') => ['weather', 'stats', 'date-weather', station, month, day, period] as const,
+  lifeHeat: (station: string) => ['weather', 'stats', 'life-heat', station] as const,
+  lifeWeekend: (station: string, from: number | null) => ['weather', 'stats', 'life-weekend', station, from] as const,
   dateBattle: (station: string, casesKey: string) => ['weather', 'stats', 'date-battle', station, casesKey] as const,
   highlights: (station: string) => ['weather', 'stats', 'highlights', station] as const,
   calendarEvents: (from: number, to: number) => ['weather', 'calendar', 'events', from, to] as const,
@@ -221,10 +225,32 @@ export function useStatsDateSeriesQuery(
   });
 }
 
-export function useStatsDateWeatherQuery(station: string, month: number, day: number, enabled = true) {
+/** 더위가 더 일찍? (생활 속 날씨) — 질문 카드 한 장. 못 불러와도 다른 카드는 그대로 보여 주려고 실패해도 던지지 않는다. */
+export function useStatsLifeHeatQuery(station: string, enabled = true) {
   return useQuery({
-    queryKey: weatherQueryKeys.dateWeather(station, month, day),
-    queryFn: () => fetchWeatherApi<ApiStatsDateWeatherResponse>(WEATHER_ENDPOINTS.dateWeather(station, month, day), () => getDevFallbackDateWeather(station, month, day)),
+    queryKey: weatherQueryKeys.lifeHeat(station),
+    queryFn: () => fetchWeatherApi<ApiStatsLifeHeatResponse>(WEATHER_ENDPOINTS.lifeHeat(station)),
+    enabled,
+    staleTime: 10 * 60 * 1000,
+    retry: 1,
+  });
+}
+
+/** 주말에 비가 더 올까? — from 이 없으면 서버 기본(1990~), 있으면 그 해부터. */
+export function useStatsLifeWeekendQuery(station: string, from: number | null, enabled = true) {
+  return useQuery({
+    queryKey: weatherQueryKeys.lifeWeekend(station, from),
+    queryFn: () => fetchWeatherApi<ApiStatsLifeWeekendResponse>(WEATHER_ENDPOINTS.lifeWeekend(station, from ?? undefined)),
+    enabled,
+    staleTime: 10 * 60 * 1000,
+    retry: 1,
+  });
+}
+
+export function useStatsDateWeatherQuery(station: string, month: number, day: number, enabled = true, period: 'recent10' | 'all' = 'recent10') {
+  return useQuery({
+    queryKey: weatherQueryKeys.dateWeather(station, month, day, period),
+    queryFn: () => fetchWeatherApi<ApiStatsDateWeatherResponse>(WEATHER_ENDPOINTS.dateWeather(station, month, day, period), () => getDevFallbackDateWeather(station, month, day)),
     enabled,
     staleTime: 10 * 60 * 1000,
   });

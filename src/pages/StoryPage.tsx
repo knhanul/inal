@@ -3,9 +3,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Swords, CalendarHeart, CalendarDays, ChevronRight, HelpCircle, Plus, X } from 'lucide-react';
 import type { BottomSheetDetailPayload, StoryCardViewModel } from '../types/viewmodel';
 import type { ApiCalendarEvent } from '../types/api';
-import { getStationById } from '../api/endpoints';
+import { DAILY_FROM_YEAR, getStationById } from '../api/endpoints';
+import { buildHeatCard, buildHighlightCards, buildWeekendCard } from '../lib/questionCards';
+import type { QuestionCardView } from '../lib/questionCards';
 import {
   useStatsHighlightsQuery,
+  useStatsLifeHeatQuery,
+  useStatsLifeWeekendQuery,
   useStatsDateWeatherQuery,
   useStatsDateBattleQuery,
   useRtRecordsQuery,
@@ -74,11 +78,10 @@ function describeMonthDayHits(
 
 /**
  * '역대 특정일' 줄 옆 버튼 문구. 예: "수능일 날씨를 해마다 실제 날짜로 보기".
- * 시험은 '수능일·학력고사일', 명절은 그 이름을 그대로 쓴다.
+ * 시험은 '수능일(학력고사)' 한 계열, 명절은 그 이름을 그대로 쓴다.
  */
 function seriesCtaText(event: ApiCalendarEvent): string {
-  if (event.kind === 'csat') return '수능일 날씨를 해마다 실제 날짜로 보기';
-  if (event.kind === 'hakryeok') return '학력고사일 날씨를 해마다 실제 날짜로 보기';
+  if (event.kind === 'csat' || event.kind === 'hakryeok') return '수능일(학력고사) 날씨를 해마다 실제 날짜로 보기';
   const name = (event.label || '특정일').trim();
   return `${name} 날씨를 해마다 실제 날짜로 보기`;
 }
@@ -88,6 +91,8 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
   const [selectedQuestionIdx, setSelectedQuestionIdx] = useState(0);
   const [selectedMonth, setSelectedMonth] = useState(10);
   const [selectedDay, setSelectedDay] = useState(22);
+  // 같은 월·일 통계 기간: 최근 10년(기본, 웹과 같다) 또는 전체(일자료 첫해 1970년부터).
+  const [datePeriod, setDatePeriod] = useState<'recent10' | 'all'>('recent10');
   // '날짜로 보는 날씨' 카드가 보일 때만 특정일 달력을 부른다(캐러셀 1번째).
   // 주소에 특정일(?series=…)이 실려 있으면 그 카드부터 열리므로 처음부터 1로 둔다.
   const [activeCardIndex, setActiveCardIndex] = useState(() =>
@@ -106,18 +111,23 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
   ]);
 
   const highlightsQuery = useStatsHighlightsQuery(stationId, true);
+  // 더위가 더 일찍? · 주말 비 — 일자료 기준 카드. 실패해도 위 질문 카드는 그대로 보인다.
+  const lifeHeatQuery = useStatsLifeHeatQuery(stationId, true);
+  const lifeWeekendQuery = useStatsLifeWeekendQuery(stationId, null, true);
+  const lifeWeekendLongQuery = useStatsLifeWeekendQuery(stationId, DAILY_FROM_YEAR, true);
   // 특정일 모드에서는 월·일 고정 조회를 쓰지 않으므로 부르지 않는다.
-  const dateWeatherQuery = useStatsDateWeatherQuery(stationId, selectedMonth, selectedDay, !seriesTarget);
+  const dateWeatherQuery = useStatsDateWeatherQuery(stationId, selectedMonth, selectedDay, !seriesTarget, datePeriod);
   const battleQuery = useStatsDateBattleQuery(stationId, battleCases, true);
   const recordsQuery = useRtRecordsQuery(stationId, true);
 
-  // 특정일 달력: 1990년~올해+2년을 한 번 받아 화면에서 골라 쓴다. 지점과 무관한 공개 자료다.
+  // 특정일 달력: 1981년~올해+2년을 한 번 받아 화면에서 골라 쓴다. 지점과 무관한 공개 자료다.
   const calendarRange = useMemo(() => {
     const now = new Date();
     const thisYear = now.getFullYear();
     // '역대 ...일이었습니다' 줄은 이미 지나간 날만 센다(올해 남은 날은 아직 열리지 않은 달력 정보).
     const todayKey = `${thisYear}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    return { from: 1990, to: thisYear + 2, thisYear, todayKey };
+    // 학력고사 첫 시행(1981-11-24)부터. 수능일(학력고사)를 한 계열로 이어 보려면 1981년 달력까지 필요하다.
+    return { from: 1981, to: thisYear + 2, thisYear, todayKey };
   }, []);
   const calendarQuery = useCalendarEventsQuery(calendarRange.from, calendarRange.to, activeCardIndex === 1);
   const calendarEvents = calendarQuery.data?.data.events ?? [];
@@ -206,47 +216,40 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
     if (highlightsQuery.isError || !highlightsQuery.data) return <ErrorState title="질문 카드를 불러오지 못했어요" onRetry={() => highlightsQuery.refetch()} />;
 
     const raw = highlightsQuery.data.data;
-    const rawCards = raw.cards || [];
-    const cards = rawCards.map((c, idx) => {
-      const cAny = c as unknown as {
-        q?: string;
-        periodLabel?: string;
-        text?: string;
-        metricInfo?: { label?: string; unit?: string };
-        delta?: { delta?: number | null; unit?: string };
-      };
-      const deltaVal = cAny.delta?.delta;
-      const fmtDelta = isValidNumber(deltaVal) ? `${deltaVal > 0 ? '+' : ''}${Math.round(deltaVal * 10) / 10}` : null;
-      return {
-        id: c.id || `hl-${idx}`,
-        title: c.title || cAny.q || '기후 변화 질문',
-        question: c.question || cAny.q,
-        value: c.value ?? fmtDelta ?? '-',
-        unit: c.unit || cAny.delta?.unit || cAny.metricInfo?.unit || '',
-        description: c.description || cAny.text || '',
-        badge: c.badge || cAny.periodLabel || '질문으로 보는 날씨',
-      };
-    });
+    // 질문 카드: 큰 숫자 = 일자료 첫해(1970~)부터 온전한 해 8개 이상인 가장 이른 연대 대비(서버 deltaLong),
+    // 작은 회색 줄 = 예전 기준 1990년대 대비. 숫자는 서버가 준 값을 그대로 쓴다(src/lib/questionCards.ts).
+    const cards: QuestionCardView[] = [
+      ...buildHighlightCards(raw.cards || []),
+      ...[buildHeatCard(lifeHeatQuery.data?.data), buildWeekendCard(lifeWeekendLongQuery.data?.data, lifeWeekendQuery.data?.data)].filter(
+        (c): c is QuestionCardView => c !== null,
+      ),
+    ];
     const safeIdx = Math.min(selectedQuestionIdx, Math.max(0, cards.length - 1));
     const currentCard = cards[safeIdx];
     if (!currentCard) return <LoadingSkeleton label="질문 카드를 준비 중입니다…" />;
 
+    const baseFromText = currentCard.baselineFrom ? `${currentCard.baselineFrom}년` : '일자료 첫해';
     const storyVm: StoryCardViewModel = {
       id: currentCard.id,
       badgeText: currentCard.badge || '질문으로 보는 날씨',
       kind: 'stats',
       title: currentCard.title,
-      highlightValue: `${currentCard.value ?? '-'}${currentCard.unit || ''}`,
+      highlightValue: currentCard.valueText,
       summary: currentCard.description,
       tags: [station.name],
-      provenance: { kind: 'stats', sourceName: raw.source || '기상청 ASOS 관측 (1990~2025)', referenceTime: raw.asOf || '최근 완료 연도 기준' },
+      provenance: { kind: 'stats', sourceName: raw.source || '기상청 ASOS 공식 일자료', referenceTime: raw.asOf || '최근 완료 연도 기준' },
       detail: {
         id: `story-q-${currentCard.id}`,
         categoryBadge: '질문으로 보는 날씨',
         title: currentCard.title,
-        subtitle: currentCard.question || '1990년부터 축적된 ASOS 관측 통계로 답합니다.',
-        provenance: { kind: 'stats', sourceName: 'ASOS 공식 일자료 (1990~2025)', referenceTime: '1990~1999 vs 2016~2025' },
-        explanationBody: ['선택한 지점의 1990~1999년 평균과 최근 완료된 10개 연도(2016~2025년) 평균을 비교합니다.'],
+        subtitle: currentCard.question || `${baseFromText}부터 쌓인 ASOS 공식 일자료 통계로 답합니다.`,
+        provenance: { kind: 'stats', sourceName: 'ASOS 공식 일자료', referenceTime: currentCard.rangeText || `${baseFromText}~` },
+        explanationBody: [
+          currentCard.rangeText
+            ? `선택한 지점의 ${currentCard.rangeText} 를 비교합니다. 기준 연대는 일자료 첫해(1970년)부터 자료가 온전한 해가 8개 이상인 가장 이른 10년입니다.`
+            : '선택한 지점의 가장 이른 기준 연대와 최근 완료된 10개 연도를 비교합니다.',
+          ...(currentCard.subText ? [`예전 기준으로는 ${currentCard.subText} 입니다.`] : []),
+        ],
       },
     };
 
@@ -268,7 +271,14 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
                 }`}
               >
                 <span className="truncate pr-2">{c.title}</span>
-                <span className="shrink-0 font-bold tabular-nums text-inal-accent">{c.value}{c.unit}</span>
+                <span className="shrink-0 text-right">
+                  <span className="block font-bold tabular-nums text-inal-accent">{c.valueText}</span>
+                  {c.subText && (
+                    <span className="block text-[10px] font-medium tabular-nums text-inal-textSoft" data-testid="question-sub">
+                      {c.subText}
+                    </span>
+                  )}
+                </span>
               </button>
             ))}
           </div>
@@ -309,6 +319,7 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
           values?: { avg?: number | null; max?: number | null; min?: number | null; rain?: number | null };
         }>;
       };
+      window?: { label?: string; fromYear?: number; toYear?: number };
       counts?: { rules?: Array<{ id: string; k?: number; n?: number }> };
       stories?: Array<{ id?: string; text?: string }>;
     };
@@ -366,7 +377,12 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
         badgeText="내가 기억하는 이날"
         title={`${selectedMonth}월 ${selectedDay}일 ${station.name}에는 어떤 날씨가 많았을까?`}
         summary={typicalSummary}
-        provenance={{ kind: 'stats', sourceName: '기상청 ASOS 공식 일자료', referenceTime: `매년 ${selectedMonth}월 ${selectedDay}일`, note: '해마다 같은 월일의 관측값을 모아 요약합니다.' }}
+        provenance={{
+          kind: 'stats',
+          sourceName: '기상청 ASOS 공식 일자료',
+          referenceTime: `매년 ${selectedMonth}월 ${selectedDay}일 · ${rawAny.window?.label || (datePeriod === 'all' ? '전체' : '최근 10년')}`,
+          note: '해마다 같은 월일의 관측값을 모아 요약합니다.',
+        }}
         metrics={[
           { label: '이날 평균기온', valueText: formatTemp(taAvg), isMissing: taAvg === null, highlight: 'warm' },
           { label: '이날 최저평균', valueText: formatTemp(taMin), isMissing: taMin === null, highlight: 'cool' },
@@ -390,6 +406,28 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
                   <option key={d} value={d}>{d}일</option>
                 ))}
               </select>
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-2" role="group" aria-label="같은 월·일 통계 기간">
+            <span className="text-[11px] font-bold text-inal-textMuted">통계 기간</span>
+            <div className="flex items-center gap-1">
+              {([
+                ['recent10', '최근 10년'],
+                ['all', `전체 ${DAILY_FROM_YEAR}~`],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setDatePeriod(id)}
+                  aria-pressed={datePeriod === id}
+                  data-testid={`date-period-${id}`}
+                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                    datePeriod === id ? 'bg-inal-accent text-white shadow-sm' : 'bg-white text-inal-textMuted'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
           {sameDayLine && (

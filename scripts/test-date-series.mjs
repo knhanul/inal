@@ -143,8 +143,8 @@ check('seriesNameText: 서버가 준 이름을 우선하고, 없으면 종류 �
 console.log('\n=== [2/5] 칩 → 특정일 모드 전환 대상 ===');
 
 check('seriesTargetForEvent: 수능·학력고사는 종류 전체(label 없음), 명절·직접추가는 이름까지', () => {
-  assert.deepEqual(L.seriesTargetForEvent({ kind: 'csat', label: '2027학년도 대학수학능력시험' }), { kind: 'csat' });
-  assert.deepEqual(L.seriesTargetForEvent({ kind: 'hakryeok', label: '1991학년도 대학입학 학력고사 전기' }), { kind: 'hakryeok' });
+  assert.deepEqual(L.seriesTargetForEvent({ kind: 'csat', label: '2027학년도 대학수학능력시험' }), { kind: 'suneung' });
+  assert.deepEqual(L.seriesTargetForEvent({ kind: 'hakryeok', label: '1991학년도 대학입학 학력고사 전기' }), { kind: 'suneung' });
   assert.deepEqual(L.seriesTargetForEvent({ kind: 'holiday', label: '추석' }), { kind: 'holiday', label: '추석' });
   assert.deepEqual(L.seriesTargetForEvent({ kind: 'custom', label: '우리 집 기념일' }), { kind: 'custom', label: '우리 집 기념일' });
   // 이름이 비면 종류만
@@ -152,7 +152,8 @@ check('seriesTargetForEvent: 수능·학력고사는 종류 전체(label 없음)
   assert.deepEqual(L.seriesTargetForEvent({ kind: 'holiday', label: '  ' }), { kind: 'holiday' });
 });
 
-check('defaultSeriesFrom: 수능 1994 · 학력고사 1981 · 명절 1990(모르는 종류도 1990)', () => {
+check('defaultSeriesFrom: 수능일(학력고사) 합친 계열 1981 · 수능 1994 · 학력고사 1981 · 명절 1990(모르는 종류도 1990)', () => {
+  assert.equal(L.defaultSeriesFrom('suneung'), 1981);
   assert.equal(L.defaultSeriesFrom('csat'), 1994);
   assert.equal(L.defaultSeriesFrom('hakryeok'), 1981);
   assert.equal(L.defaultSeriesFrom('holiday'), 1990);
@@ -354,6 +355,10 @@ check('buildSeriesRows: 비 0mm 와 자료 없음(null)을 구분한다', () => 
   assert.equal(rows[0].statusText, '자료 없음');
 });
 
+check('suneung 은 시험 종류: 실제 시행일 기준', () => {
+  assert.equal(L.seriesBasisWord('suneung'), '실제 시행일');
+  assert.equal(L.isExamKind('suneung'), true);
+});
 check('seriesBasisText: 제목·출처에 쓰는 기간 문구', () => {
   assert.equal(L.seriesBasisText('csat', 1994, 2026), '1994~2026년 · 실제 시행일 기준');
   assert.equal(L.seriesBasisText('holiday', 1990, 2026), '1990~2026년 · 실제 날짜 기준');
@@ -361,14 +366,14 @@ check('seriesBasisText: 제목·출처에 쓰는 기간 문구', () => {
 
 const { ALLOWED_READONLY_ROUTES, matchAllowedRoute, sanitizeSearchParams } = await import('../server/proxy-config.mjs');
 
-check('프록시: /api/stats/date-series 는 읽기 전용으로 통과하고 읽기 전용 목록이 24개', () => {
+check('프록시: /api/stats/date-series 는 읽기 전용으로 통과하고 읽기 전용 목록이 26개(질문 카드용 life/heat·life/weekend 추가)', () => {
   const route = matchAllowedRoute('/api/stats/date-series');
   assert.equal(route.allowed, true);
   assert.equal(route.route.ttlSeconds, 600);
   assert.equal(route.route.category, 'stats');
-  assert.equal(ALLOWED_READONLY_ROUTES.length, 24);
+  assert.equal(ALLOWED_READONLY_ROUTES.length, 26);
   // 원래 있던 경로가 그대로 남아 있다(목록 보존)
-  for (const p of ['/api/stats/date-weather', '/api/stats/date-battle', '/api/calendar/events', '/api/stats/highlights']) {
+  for (const p of ['/api/stats/life/heat', '/api/stats/life/weekend', '/api/stats/date-weather', '/api/stats/date-battle', '/api/calendar/events', '/api/stats/highlights']) {
     assert.equal(matchAllowedRoute(p).allowed, true, `${p} 는 그대로 허용`);
   }
   // 쓰기 경로는 없다

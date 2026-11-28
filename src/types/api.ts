@@ -431,6 +431,10 @@ export interface ApiStatsYearlyResponse {
   toYear?: number;
   asOf?: string;
   text?: string[];
+  /** 기준 연대(자료가 온전한 해 8개 이상인 가장 이른 10년) 대비 최근 완료 10개 연도. 서울 기온은 1970년대 대비. */
+  delta?: ApiStatsDelta;
+  /** 10년 단위 평균. status 가 complete 가 아닌 연대는 비교에서 빼도 된다. */
+  decadeMeans?: Array<{ decade: number; label: string; from: number; to: number; mean: number | null; n: number; status?: string }>;
   meta?: {
     station?: ApiStationRef;
     metric?: { id: string; label: string; unit: string; agg?: string };
@@ -515,6 +519,45 @@ export interface ApiStatsHighlightCard {
   trend: 'up' | 'down' | 'flat' | string | null;
 }
 
+/** 기준 연대 비교(서버 delta 구조). baseline=가장 이른(또는 1990년대) 연대, recent=최근 완료 10개 연도. */
+export interface ApiStatsDelta {
+  baseline: { from: number; to: number; label: string; mean: number | null; n?: number };
+  recent: { from: number; to: number; mean: number | null; n?: number };
+  available: boolean;
+  reason?: string | null;
+  delta: number | null;
+  unit?: string;
+  pct?: number | null;
+}
+
+/** 질문 카드의 서버 필드. delta/text=1990년대 기준(예전), deltaLong/textLong=일자료 첫해부터 온전한 해 8개 이상인 가장 이른 연대 기준. */
+export interface ApiStatsHighlightExtra {
+  q?: string;
+  periodLabel?: string;
+  metricInfo?: { label?: string; unit?: string };
+  delta?: ApiStatsDelta;
+  deltaLong?: ApiStatsDelta;
+  text?: string;
+  textLong?: string;
+}
+
+export interface ApiStatsLifeHeatResponse {
+  ok: boolean;
+  fromYear?: number;
+  toYear?: number;
+  firstDelta?: ApiStatsDelta;
+  firstDeltaLong?: ApiStatsDelta;
+}
+
+export interface ApiStatsLifeWeekendResponse {
+  ok: boolean;
+  fromYear: number;
+  toYear: number;
+  diff: number | null;
+  weekend: { share: number | null };
+  weekday: { share: number | null };
+}
+
 export interface ApiStatsHighlightsResponse {
   ok: boolean;
   station: { station_id: string; station_name: string } | ApiStationRef;
@@ -558,7 +601,7 @@ export interface ApiCalendarEventsResponse {
  * 특정일 종류 — /api/stats/date-series 의 kind. 대학수학능력시험 / 학력고사 / 명절·기념일 / 직접 추가.
  * weather.nuni.co.kr 운영 응답 기준.
  */
-export type ApiDateSeriesKind = 'csat' | 'hakryeok' | 'holiday' | 'custom';
+export type ApiDateSeriesKind = 'suneung' | 'csat' | 'hakryeok' | 'holiday' | 'custom';
 
 /** 한 점의 관측값(그날 하루). 관측 전(future)이거나 그날 행이 없으면 null 이다 — 0 으로 채우지 않는다. */
 export interface ApiDateSeriesValues {
@@ -585,6 +628,8 @@ export interface ApiDateSeriesPoint {
   label: string;
   /** 예: '2027학년도'. 설날·추석처럼 학년도가 없는 날은 null. */
   yearLabel: string | null;
+  /** 수능일(학력고사) 한 계열에서 어느 시험인지: '수능' | '학력고사'. 그 밖의 종류는 null. */
+  exam?: string | null;
   /** 예: '포항 지진으로 1주 연기'. 없으면 null. */
   note: string | null;
   oneOff?: boolean;
@@ -662,6 +707,8 @@ export interface ApiDateSeriesSummary {
 }
 
 export interface ApiDateSeriesSeries {
+  /** 수능일(학력고사) 한 계열일 때 시험별 점 수. 그 밖의 종류에는 없다. */
+  exams?: { suneung: number; hakryeok: number };
   kind: ApiDateSeriesKind | string;
   kindLabel: string;
   label: string | null;
@@ -674,6 +721,33 @@ export interface ApiDateSeriesSeries {
   yearLabelRange: string | null;
   version?: string;
   counts: { points: number; withData: number; missing: number; rain: number };
+}
+
+/** 명절·기념일 전용 질문 한 개(예: '귀성길(연휴)에 눈이나 비가 왔을까?'). k/n = 해당한 해 / 판정할 수 있던 해. */
+export interface ApiHolidayQuestion {
+  id: string;
+  question: string;
+  yes: string;
+  k: number;
+  n: number;
+  share: number | null;
+  years: number[];
+  unknownYears?: number[];
+  trend?: { recentFrom: number; recent: { k: number; n: number }; before: { k: number; n: number } } | null;
+  notable?: Array<{ year?: number; text: string }>;
+}
+
+/** 명절·기념일 이름별 전용 질문 묶음(서버 date-holiday-engine). 이름이 다른 날은 절대 섞지 않는다. */
+export interface ApiHolidayAnalysis {
+  label: string;
+  profile?: string;
+  specific?: boolean;
+  title: string;
+  subtitle?: string;
+  window?: { from: number; to: number; recentFrom?: number };
+  years?: { total: number; withData: number; noData: number };
+  questions: ApiHolidayQuestion[];
+  limits?: string[];
 }
 
 export interface ApiDateSeriesResponse {
@@ -691,6 +765,9 @@ export interface ApiDateSeriesResponse {
   points: ApiDateSeriesPoint[];
   missingYears: number[];
   series: ApiDateSeriesSeries;
+  /** 명절·직접 추가에서 이름이 하나일 때의 전용 질문. 여럿이면 null(holidays 참고). */
+  holiday?: ApiHolidayAnalysis | null;
+  holidays?: ApiHolidayAnalysis[];
   window: {
     fromYear: number;
     toYear: number;

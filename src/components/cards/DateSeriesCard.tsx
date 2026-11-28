@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download } from 'lucide-react';
-import type { ApiDateSeriesPoint, ApiDateSeriesResponse } from '../../types/api';
+import type { ApiDateSeriesPoint, ApiDateSeriesResponse, ApiHolidayAnalysis } from '../../types/api';
 import { WEATHER_ENDPOINTS, getStationById } from '../../api/endpoints';
 import { useStatsDateSeriesQuery } from '../../hooks/useWeatherQueries';
 import { LoadingSkeleton } from '../common/LoadingSkeleton';
@@ -61,7 +61,8 @@ const PointReadout: React.FC<{
       </button>
       <div className="min-w-0 flex-1 text-center">
         <p className="truncate text-[11px] font-extrabold tabular-nums text-inal-text">
-          {seriesYearText(point)} · {formatSeriesDateKo(point.solarDate)}
+          {seriesYearText(point)}
+          {point.exam ? ` ${point.exam}` : ''} · {formatSeriesDateKo(point.solarDate)}
         </p>
         {hasData ? (
           <p className="mt-0.5 text-[10.5px] font-semibold tabular-nums text-inal-textMuted">
@@ -225,6 +226,45 @@ const SeriesChart: React.FC<{ points: ApiDateSeriesPoint[]; selected: number; on
 };
 
 /**
+ * 명절·기념일 전용 질문 — 설날은 귀성길 눈·비·한파, 추석은 보름달·연휴 비·늦더위, 크리스마스는 눈.
+ * 서버(date-holiday-engine)가 해마다 예/아니오를 세어 준 값(k/n)을 그대로 보여 준다. 이름이 다른 날은 섞지 않는다.
+ */
+const HolidayQuestions: React.FC<{ holiday: ApiHolidayAnalysis }> = ({ holiday }) => (
+  <div className="mt-3 rounded-2xl border border-inal-border bg-inal-surfaceSubtle/50 p-3" data-testid="holiday-questions">
+    <p className="break-keep text-xs font-bold leading-snug text-inal-text">{holiday.title}</p>
+    {holiday.subtitle && <p className="mt-1 break-keep text-[10px] leading-snug text-inal-textSoft">{holiday.subtitle}</p>}
+    <ul className="mt-2 space-y-1.5">
+      {holiday.questions.map((q) => (
+        <li key={q.id} className="rounded-xl bg-white px-2.5 py-2" data-testid="holiday-question">
+          <p className="break-keep text-[11px] font-bold leading-snug text-inal-text">{q.question}</p>
+          <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-inal-accent">
+            {q.yes} {q.k}번 / 판정한 {q.n}개 해{q.share != null ? ` (${Math.round(q.share)}%)` : ''}
+          </p>
+          {q.trend && q.trend.recent.n > 0 && q.trend.before.n > 0 && (
+            <p className="mt-0.5 break-keep text-[10px] tabular-nums text-inal-textMuted">
+              최근 {q.trend.recentFrom}년~ {q.trend.recent.k}/{q.trend.recent.n} · 그 전 {q.trend.before.k}/{q.trend.before.n}
+            </p>
+          )}
+          {q.notable && q.notable[0] && <p className="mt-0.5 break-keep text-[10px] leading-snug text-inal-textMuted">{q.notable[0].text}</p>}
+          {q.unknownYears && q.unknownYears.length > 0 && (
+            <p className="mt-0.5 break-keep text-[10px] leading-snug text-inal-textSoft">자료가 모자라 못 센 해: {q.unknownYears.join('·')}</p>
+          )}
+        </li>
+      ))}
+    </ul>
+    {holiday.limits && holiday.limits.length > 0 && (
+      <ul className="mt-2 space-y-0.5">
+        {holiday.limits.map((l) => (
+          <li key={l} className="break-keep text-[10px] leading-snug text-inal-textSoft">
+            · {l}
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+);
+
+/**
  * 특정일 '해마다 실제 날짜' 카드 — 기존 '날짜로 보는 날씨'(월·일 고정) 자리를 대신한다.
  * 수능일처럼 해마다 양력 날짜가 바뀌는 날은 그해 실제 시행일의 날씨를 해마다 한 점으로 잇는다.
  * 값은 전부 /api/stats/date-series 응답에서만 만든다(날짜를 화면에서 다시 계산하지 않는다).
@@ -298,8 +338,8 @@ export const DateSeriesCard: React.FC<DateSeriesCardProps> = ({ stationId, targe
       </h3>
       <p className="mt-1 break-keep text-[11px] font-medium leading-snug text-inal-textMuted">
         {station.name}
+        {series.exams ? ` · 수능 ${series.exams.suneung}회 · 학력고사 ${series.exams.hakryeok}회를 한 줄로 이었어요` : ''}
       </p>
-
       <button
         type="button"
         onClick={onBack}
@@ -322,6 +362,10 @@ export const DateSeriesCard: React.FC<DateSeriesCardProps> = ({ stationId, targe
         <p className="mt-3 break-keep rounded-2xl border border-inal-border bg-inal-surfaceSubtle/60 p-3 text-[11px] font-medium text-inal-textMuted">
           이 기간에는 이 특정일의 날씨 값을 요약할 만큼 자료가 모이지 않았습니다.
         </p>
+      )}
+
+      {(raw.holiday || (raw.holidays && raw.holidays.length === 1 ? raw.holidays[0] : null)) && (
+        <HolidayQuestions holiday={(raw.holiday || raw.holidays![0]) as ApiHolidayAnalysis} />
       )}
 
       {points.length > 0 && (
