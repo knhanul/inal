@@ -1,6 +1,7 @@
 import React from 'react';
 import type { BasisId } from '../types/api';
 import type { BottomSheetDetailPayload } from '../types/viewmodel';
+import { regionTableHasLong, regionRowDelta, regionDeltaText, type RegionTableRow } from '../lib/regionDelta';
 import { BASIS_OPTIONS, DAILY_FROM_YEAR, getStationById } from '../api/endpoints';
 import {
   useRtRegionsQuery,
@@ -231,26 +232,33 @@ export const ComparePage: React.FC<ComparePageProps> = ({
           station_id: string;
           mean?: number | null;
           delta?: { delta?: number | null; baseline?: { label?: string; from?: number; to?: number }; recent?: { mean?: number | null; from?: number; to?: number } };
+          /** 선택한 연도 범위에서 가장 이른 기준 연대(보통 1970년대) 대비. 옛 서버 응답에는 없다. */
+          deltaLong?: { delta?: number | null; baseline?: { label?: string; from?: number; to?: number }; recent?: { mean?: number | null; from?: number; to?: number } };
         }>;
       }>;
     };
-    // 평균은 일자료 첫해(1970)부터의 공통 연도 평균. 변화량은 서버가 정한 기준 연대(지금은 1990년대) 대비 최근 10년이라
-    // 이름·기간을 서버 응답에서 읽어 그대로 적는다(고정 문구 금지).
-    const firstDelta = rawAny.metrics?.[0]?.stations?.find((st) => st.delta?.baseline)?.delta;
+    // 평균은 일자료 첫해(1970)부터의 공통 연도 평균. 변화량은 서버가 정한 '가장 이른 기준 연대'(deltaLong, 보통 1970년대) 대비 최근 10년을 크게,
+    // 예전 기준 1990년대 대비(delta)는 기간이 다를 때만 작게 덧붙인다. 이름·기간은 서버 응답에서 읽어 그대로 적는다(고정 문구 금지).
+    const longStation = rawAny.metrics?.[0]?.stations?.find((st) => st.deltaLong?.baseline);
+    const firstDelta = (longStation ? longStation.deltaLong : undefined) ?? rawAny.metrics?.[0]?.stations?.find((st) => st.delta?.baseline)?.delta;
+    const legacyLabel = rawAny.metrics?.[0]?.stations?.find((st) => st.delta?.baseline)?.delta?.baseline?.label || '1990년대';
     const deltaBaseLabel = firstDelta?.baseline?.label || '1990년대';
     const deltaBaseRange = firstDelta?.baseline?.from && firstDelta?.baseline?.to ? `${firstDelta.baseline.from}~${firstDelta.baseline.to}` : '1990~1999';
     const deltaRecentRange = firstDelta?.recent?.from && firstDelta?.recent?.to ? `${firstDelta.recent.from}~${firstDelta.recent.to}` : '최근 10년';
     const commonYears = rawAny.metrics?.[0]?.commonYears;
     const commonRange = commonYears && commonYears.length ? `${commonYears[0]}~${commonYears[commonYears.length - 1]}년` : `${rawAny.fromYear ?? DAILY_FROM_YEAR}년~`;
     const tableRows = raw.table?.rows || [];
+    const hasLong = regionTableHasLong(tableRows as RegionTableRow[]);
+    const sgn = (v: unknown, unit: unknown) => (isValidNumber(v) ? `${v > 0 ? '+' : ''}${v}${unit ?? ''}` : '-');
+    const dOpts = { hasLong, fallbackBase: deltaBaseLabel, legacyLabel };
     const mappedRows =
       tableRows.length > 0
         ? tableRows.map((r, idx) => ({
             id: `reg-row-${idx}`,
             title: String(r.metric || `항목 ${idx + 1}`),
-            subtitle: `부산 ${r.m159 ?? '-'}${r.unit ?? ''} (${r.d159 ?? '-'}) · 제주 ${r.m184 ?? '-'}${r.unit ?? ''} (${r.d184 ?? '-'})`,
+            subtitle: `부산 ${r.m159 ?? '-'}${r.unit ?? ''} (${regionRowDelta(r, '159', dOpts).value ?? '-'}) · 제주 ${r.m184 ?? '-'}${r.unit ?? ''} (${regionRowDelta(r, '184', dOpts).value ?? '-'})`,
             primaryText: `서울 ${r.m108 ?? '-'}${r.unit ?? ''}`,
-            secondaryText: `${deltaBaseLabel} 대비 ${r.d108 ?? '-'}${r.unit ?? ''}`,
+            secondaryText: regionDeltaText(regionRowDelta(r, '108', dOpts), String(r.unit ?? ''), legacyLabel),
           }))
         : (rawAny.metrics || []).slice(0, 5).map((m, idx) => {
             const unit = m.metric?.unit || '';
@@ -263,7 +271,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
               return isValidNumber(v) ? `${Math.round(v * 10) / 10}${unit}` : '-';
             };
             const fmtDelta = (s: typeof s108) => {
-              const d = s?.delta?.delta;
+              const d = s?.deltaLong?.delta ?? s?.delta?.delta;
               if (!isValidNumber(d)) return '-';
               const r = Math.round(d * 10) / 10;
               return `${r > 0 ? '+' : ''}${r}${unit}`;
@@ -273,7 +281,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
               title: m.metric?.label || `항목 ${idx + 1}`,
               subtitle: `부산 ${fmtVal(s159)} (${fmtDelta(s159)}) · 제주 ${fmtVal(s184)} (${fmtDelta(s184)})`,
               primaryText: `서울 ${fmtVal(s108)}`,
-              secondaryText: `${deltaBaseLabel} 대비 ${fmtDelta(s108)}`,
+              secondaryText: `${deltaBaseLabel} 대비 ${fmtDelta(s108)}${s108?.deltaLong && deltaBaseLabel !== legacyLabel && isValidNumber(s108.delta?.delta) ? ` (${legacyLabel} 대비 ${sgn(Math.round((s108.delta?.delta as number) * 10) / 10, unit)})` : ''}`,
             };
           });
 
@@ -455,7 +463,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
       </div>
 
       <p className="px-1 text-[10px] leading-snug text-inal-textSoft" data-testid="basis-note">
-        '전체'는 시간별 관측 카드(한눈에 보기·과거 평균 비교·날씨 기록)에서는 1990년 이후이고, 연도별·지역별 비교는 일자료가 시작된 {DAILY_FROM_YEAR}년부터 봐요.
+        '전체'는 일자료로 만드는 비교(연도별·지역별 비교, 예보 최고·최저와 극값 기록, 같은 월·일, 올해 누적, 계절 신호)에서는 일자료가 시작된 {DAILY_FROM_YEAR}년부터, 정시 관측 카드(한눈에 보기·과거 평균 비교의 기온·습도·강수·바람)에서는 시간자료가 시작된 1990년부터 봐요.
       </p>
 
       <CardCarousel cardLabels={COMPARE_CARD_LABELS} ariaLabel="과거 및 지역 비교 카드 목록">

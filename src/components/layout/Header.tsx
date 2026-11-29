@@ -20,7 +20,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSettings,
 }) => {
   const station = getStationById(stationId);
-  const basisLabel = BASIS_OPTIONS.find((b) => b.id === basis)?.label || '1990년 이후';
+  const basisLabel = BASIS_OPTIONS.find((b) => b.id === basis)?.label || '전체 기간';
 
   return (
     <header

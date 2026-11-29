@@ -23,7 +23,7 @@ export const SERIES_DEFAULT_FROM: Record<string, number> = {
   suneung: 1981,
   csat: 1994,
   hakryeok: 1981,
-  holiday: 1990,
+  holiday: 1970, // 명절 화면은 일자료 시작 해(1970)부터 — 웹과 같다. 직접 추가는 1990 그대로
   custom: 1990,
 };
 

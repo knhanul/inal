@@ -61,3 +61,21 @@ test('주말 비: 1970~ 값을 크게, 1990~ 은 기간이 다를 때만 회색 
   assert.equal(Q.buildWeekendCard(null, legacy).valueText, '-0.1%p');
   assert.equal(Q.buildWeekendCard(null, null), null);
 });
+
+// 지역별 비교 카드: 가장 이른 연대(dl) 크게 + 1990년대(d) 괄호
+const out2 = path.join(tmp, `regionDelta.${process.pid}.mjs`);
+fs.writeFileSync(out2, transformSync(fs.readFileSync(path.join(ROOT, 'src/lib/regionDelta.ts'), 'utf8'), { loader: 'ts', format: 'esm' }).code);
+const R = await import(pathToFileURL(out2).href); fs.rmSync(out2);
+test('지역별 비교: dl(1970년대 대비)을 크게, 1990년대 대비는 괄호 — 옛 응답·같은 기준이면 한 줄', () => {
+  const row = { metric: '평균기온', unit: '℃', m108: 14.9, d108: 0.9, dl108: 1.2, m159: 17.7, d159: 0.7, dl159: 1, base: '1970년대' };
+  const hasLong = R.regionTableHasLong([row]);
+  assert.equal(hasLong, true);
+  const o = { hasLong, fallbackBase: '1990년대', legacyLabel: '1990년대' };
+  assert.equal(R.regionDeltaText(R.regionRowDelta(row, '108', o), '℃'), '1970년대 대비 1.2℃ (1990년대 대비 0.9℃)');
+  assert.equal(R.regionRowDelta(row, '159', o).value, 1);
+  const same = { ...row, dl108: 0.9, base: '1990년대' };
+  assert.equal(R.regionDeltaText(R.regionRowDelta(same, '108', o), '℃'), '1990년대 대비 0.9℃');
+  const old = { metric: '평균기온', unit: '℃', m108: 15.2, d108: 0.9 };
+  const oo = { hasLong: R.regionTableHasLong([old]), fallbackBase: '1990년대', legacyLabel: '1990년대' };
+  assert.equal(R.regionDeltaText(R.regionRowDelta(old, '108', oo), '℃'), '1990년대 대비 0.9℃');
+});

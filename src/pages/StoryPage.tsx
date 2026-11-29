@@ -747,6 +747,7 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
     const mdOf = (v?: string) => (v && v.length >= 10 ? `${Number(v.slice(5, 7))}.${Number(v.slice(8, 10))}` : v || '');
     let hot: { value: number; date: string; basis: string } | null = null;
     let cold: { value: number; date: string; basis: string } | null = null;
+    let recRange = '';
     const extra: Array<{ id: string; title: string; subtitle: string; primaryText: string }> = [];
     const seenExtra = new Set<string>();
     recDays.forEach((d, idx) => {
@@ -754,6 +755,7 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
         kind?: string;
         periods?: Array<{
           id: string;
+          range?: string;
           recMax?: { value?: number | null; date?: string };
           recMin?: { value?: number | null; date?: string };
         }>;
@@ -772,6 +774,7 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
       }
       const p = dAny.periods?.find((x) => x.id === 'all') || dAny.periods?.[0];
       if (!p) return;
+      if (p.range && !recRange) recRange = p.range; // 최고·최저 기록은 일자료 기준 — 서버가 준 기간(예: 1970~2025)을 그대로 쓴다
       // 어느 날짜를 기준으로 본 ±7일 창인지 남긴다(같은 값이 다른 창에서 또 나올 수 있어서).
       const basis = d.date ? `${mdOf(d.date)} 기준 ±7일` : '±7일 창';
       const vMax = p.recMax?.value;
@@ -810,7 +813,7 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
         badgeText="흥미로운 기상 기록"
         title={`${station.name}의 이 시기, 가장 기억에 남는 극값 기록`}
         summary="이 시기 역대 최고·최저 기온"
-        provenance={{ kind: 'stats', sourceName: '기상청 ASOS 공식 일자료 (1990~2025)', referenceTime: '1990~ 관측 극값' }}
+        provenance={{ kind: 'stats', sourceName: `기상청 ASOS 공식 일자료 (${recRange || `${DAILY_FROM_YEAR}~`})`, referenceTime: `${recRange ? recRange.split('~')[0] : DAILY_FROM_YEAR}~ 관측 극값` }}
         rows={rows.slice(0, 4)}
         onOpenDetail={onOpenDetail}
       />

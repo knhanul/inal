@@ -13,7 +13,7 @@ export const ASOS_STATIONS: StationInfo[] = [
 ];
 
 export const BASIS_OPTIONS: Array<{ id: BasisId; label: string; subLabel: string }> = [
-  { id: 'all', label: '1990년 이후', subLabel: '1990~2025 (36년)' },
+  { id: 'all', label: '전체 기간', subLabel: '일자료 1970~ · 시간자료 1990~' },
   { id: 'r10', label: '최근 10년', subLabel: '2016~2025 (10년)' },
   { id: 'r5', label: '최근 5년', subLabel: '2021~2025 (5년)' },
 ];

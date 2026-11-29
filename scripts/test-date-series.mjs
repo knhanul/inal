@@ -152,11 +152,11 @@ check('seriesTargetForEvent: 수능·학력고사는 종류 전체(label 없음)
   assert.deepEqual(L.seriesTargetForEvent({ kind: 'holiday', label: '  ' }), { kind: 'holiday' });
 });
 
-check('defaultSeriesFrom: 수능일(학력고사) 합친 계열 1981 · 수능 1994 · 학력고사 1981 · 명절 1990(모르는 종류도 1990)', () => {
+check('defaultSeriesFrom: 수능일(학력고사) 합친 계열 1981 · 수능 1994 · 학력고사 1981 · 명절 1970(일자료 시작) · 직접 추가·모르는 종류는 1990', () => {
   assert.equal(L.defaultSeriesFrom('suneung'), 1981);
   assert.equal(L.defaultSeriesFrom('csat'), 1994);
   assert.equal(L.defaultSeriesFrom('hakryeok'), 1981);
-  assert.equal(L.defaultSeriesFrom('holiday'), 1990);
+  assert.equal(L.defaultSeriesFrom('holiday'), 1970);
   assert.equal(L.defaultSeriesFrom('custom'), 1990);
   assert.equal(L.defaultSeriesFrom('??'), 1990);
 });

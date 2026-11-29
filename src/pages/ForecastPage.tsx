@@ -17,7 +17,7 @@ import {
   isValidNumber,
   MISSING_TEXT,
 } from '../api/mappers';
-import { getStationById } from '../api/endpoints';
+import { DAILY_FROM_YEAR, getStationById } from '../api/endpoints';
 import { CardCarousel } from '../components/common/CardCarousel';
 import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
 import { ErrorState } from '../components/common/ErrorState';
@@ -169,6 +169,8 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({ stationId, onOpenDet
     const dayMin = nowQuery.data?.data.day?.min;
     const dayMaxCmp = findBasisStat(dayMax?.compare, 'all');
     const dayMinCmp = findBasisStat(dayMin?.compare, 'all');
+    // 예보 최고·최저 vs 평균은 일자료 기준이라 서버가 준 기간(예: 1970~2025)을 그대로 쓴다. 없으면 일자료 시작 해부터.
+    const dayRange = String(dayMaxCmp?.range || dayMinCmp?.range || `${DAILY_FROM_YEAR}~`);
     const vilageBase = extractReleaseTime(releases?.vilage);
     const midBase = extractReleaseTime(releases?.mid) || extractReleaseTime(releases?.midTa);
 
@@ -210,20 +212,20 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({ stationId, onOpenDet
         key="daily-normal-cmp"
         badgeText="예보 vs 예년 평균"
         title="오늘·내일 예보 기온은 예년 이맘때와 얼마나 다를까요?"
-        summary="예보 기온 vs 1990~2025 평균"
-        provenance={{ kind: 'mix', sourceName: '단기예보 + ASOS 일자료 평균', referenceTime: dayMax?.base || '', note: '예보 최고·최저를 1990~2025년 ASOS 공식 일자료 평균과 비교합니다.' }}
+        summary={`예보 기온 vs ${dayRange} 평균`}
+        provenance={{ kind: 'mix', sourceName: '단기예보 + ASOS 일자료 평균', referenceTime: dayMax?.base || '', note: `예보 최고·최저를 ${dayRange}년 ASOS 공식 일자료 평균과 비교합니다.` }}
         rows={[
           {
             id: 'cmp-max-all',
             title: '오늘 최고기온 예보 비교',
-            subtitle: `1990~2025 평균 ${formatTemp(dayMaxCmp?.mean)}`,
+            subtitle: `${dayRange} 평균 ${formatTemp(dayMaxCmp?.mean)}`,
             primaryText: `예보 ${formatTemp(dayMax?.value)}`,
             secondaryText: `평년 대비 ${formatTemp(dayMaxCmp?.diff, true)}`,
           },
           {
             id: 'cmp-min-all',
             title: '오늘 최저기온 예보 비교',
-            subtitle: `1990~2025 평균 ${formatTemp(dayMinCmp?.mean)}`,
+            subtitle: `${dayRange} 평균 ${formatTemp(dayMinCmp?.mean)}`,
             primaryText: `예보 ${formatTemp(dayMin?.value)}`,
             secondaryText: `평년 대비 ${formatTemp(dayMinCmp?.diff, true)}`,
           },
