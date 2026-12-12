@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import type { MainTabId, BottomSheetDetailPayload } from './types/viewmodel';
-import { useUserSettings } from './store/settingsStore';
+import { useUserSettings, type StationSource } from './store/settingsStore';
 import { isExplicitDevFallbackEnabled } from './api/client';
 import { AppShell } from './components/layout/AppShell';
 import { Header } from './components/layout/Header';
@@ -14,6 +14,7 @@ import { ComparePage } from './pages/ComparePage';
 import { StoryPage } from './pages/StoryPage';
 import { useRtStoriesQuery } from './hooks/useWeatherQueries';
 import { InstallBanner } from './components/common/InstallBanner';
+import { GeoStationPrompt } from './components/common/GeoStationPrompt';
 import { mapApiStoriesToViewModels } from './api/mappers';
 import { hasUnseenStories, useStoryProgress } from './lib/storyProgress';
 
@@ -70,8 +71,8 @@ export const App: React.FC = () => {
   );
 
   const handleSelectStation = useCallback(
-    (nextStationId: string) => {
-      selectStation(nextStationId);
+    (nextStationId: string, source: StationSource = 'manual') => {
+      selectStation(nextStationId, source);
       if (typeof window !== 'undefined') {
         const url = new URL(window.location.href);
         url.searchParams.set('stn', nextStationId);
@@ -86,6 +87,7 @@ export const App: React.FC = () => {
       header={
         <Header
           stationId={settings.stationId}
+          stationSource={settings.stationSource}
           basis={settings.basis}
           isDevFallbackActive={isExplicitDevFallbackEnabled()}
           onOpenRegionSelector={() => setIsRegionOpen(true)}
@@ -94,6 +96,9 @@ export const App: React.FC = () => {
       }
       bottomNav={<BottomNavigation activeTab={activeTab} onSelectTab={handleSelectTab} dotTabs={hasNewStory ? ['story'] : []} />}
     >
+      {activeTab === 'today' && (
+        <GeoStationPrompt stationId={settings.stationId} stationSource={settings.stationSource} onSelect={handleSelectStation} />
+      )}
       {activeTab === 'today' && (
         <TodayPage
           stationId={settings.stationId}

@@ -3,22 +3,15 @@ import { X, Search, MapPin, Navigation, Check } from 'lucide-react';
 import { ASOS_STATIONS, getStationById } from '../../api/endpoints';
 import { useRtRegionsQuery } from '../../hooks/useWeatherQueries';
 import { formatTemp } from '../../api/mappers';
+import type { StationSource } from '../../store/settingsStore';
+import { geoErrorText, kmText, locateNearestStation, distanceKm } from '../../lib/geoStation';
 
 interface RegionSelectorProps {
   isOpen: boolean;
   currentStationId: string;
   recentStationIds: string[];
-  onSelectStation: (stationId: string) => void;
+  onSelectStation: (stationId: string, source?: StationSource) => void;
   onClose: () => void;
-}
-
-function calcDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
 }
 
 export const RegionSelector: React.FC<RegionSelectorProps> = ({
@@ -30,6 +23,9 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
+  const [gpsBusy, setGpsBusy] = useState(false);
+  // 이번에 위치를 확인했으면 지점마다 거리(km)를 보여 주고 가까운 순으로 늘어놓는다(좌표 자체는 버림)
+  const [distances, setDistances] = useState<Map<string, number> | null>(null);
   const regionsQuery = useRtRegionsQuery(isOpen);
 
   if (!isOpen) return null;
@@ -39,36 +35,23 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
     const q = searchQuery.trim();
     if (!q) return true;
     return st.name.includes(q) || st.regionGroup.includes(q) || st.id.includes(q);
-  });
+  }).sort((a, b) => (distances ? (distances.get(a.id) ?? 0) - (distances.get(b.id) ?? 0) : 0));
 
-  const handleFindNearestGps = () => {
-    if (!('geolocation' in navigator)) {
-      setGpsStatus('이 브라우저에서는 위치 조회 기능을 지원하지 않습니다.');
+  const handleFindNearestGps = async () => {
+    if (gpsBusy) return;
+    setGpsBusy(true);
+    setGpsStatus('현재 위치와 가장 가까운 기상청 관측지점을 찾는 중이에요…');
+    const r = await locateNearestStation(true);
+    setGpsBusy(false);
+    if (!r.ok) {
+      setGpsStatus(geoErrorText(r.error));
       return;
     }
-    setGpsStatus('현재 위치와 가장 가까운 기상청 관측지점을 찾는 중…');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude } = pos.coords;
-        let nearest = ASOS_STATIONS[0];
-        let minKm = Infinity;
-        for (const st of ASOS_STATIONS) {
-          const d = calcDistanceKm(latitude, longitude, st.lat, st.lon);
-          if (d < minKm) {
-            minKm = d;
-            nearest = st;
-          }
-        }
-        setGpsStatus(
-          `현재 위치에서 가장 가까운 '${nearest.name}' 지역(약 ${minKm}km 거리)로 설정했습니다.`
-        );
-        onSelectStation(nearest.id);
-      },
-      () => {
-        setGpsStatus('위치 권한이 거부되었거나 위치를 확인할 수 없습니다. 목록에서 직접 선택해 주세요.');
-      },
-      { timeout: 6000 }
-    );
+    const near = r.station;
+    setDistances(new Map(ASOS_STATIONS.map((st) => [st.id, distanceKm(r.lat, r.lon, st.lat, st.lon)])));
+    setGpsStatus(`가장 가까운 '${near.name}' 관측소(약 ${kmText(r.km)})로 바꿨어요.`);
+    onSelectStation(near.id, 'geo');
+    window.setTimeout(onClose, 1200);
   };
 
   return (
@@ -113,10 +96,11 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
             <button
               type="button"
               onClick={handleFindNearestGps}
-              className="touch-target inline-flex shrink-0 items-center gap-1 rounded-xl border border-inal-border bg-inal-surface px-3 text-xs font-semibold text-inal-text transition active:scale-95"
+              disabled={gpsBusy}
+              className="touch-target inline-flex shrink-0 items-center gap-1 rounded-xl border border-inal-border bg-inal-surface px-3 text-xs font-semibold text-inal-text transition active:scale-95 disabled:opacity-60"
             >
-              <Navigation className="h-3.5 w-3.5 text-inal-accent" />
-              <span>가까운 지점</span>
+              <Navigation className={`h-3.5 w-3.5 text-inal-accent ${gpsBusy ? 'animate-pulse' : ''}`} />
+              <span>내 위치로</span>
             </button>
           </div>
 
@@ -181,6 +165,7 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
                       </div>
                       <span className="mt-0.5 block text-[11px] text-inal-textMuted">
                         {st.regionGroup}
+                        {distances?.has(st.id) ? ` · ${kmText(distances.get(st.id) as number)}` : ''}
                       </span>
                     </div>
                     <div className="text-right">

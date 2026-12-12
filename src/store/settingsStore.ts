@@ -4,8 +4,12 @@ import { ASOS_STATIONS } from '../api/endpoints';
 
 export type FontScaleMode = 'normal' | 'large';
 
+/** 지금 지점을 어떻게 골랐나: 기본값(서울) · 직접 고름 · 내 위치로 고름 */
+export type StationSource = 'default' | 'manual' | 'geo';
+
 export interface UserSettingsState {
   stationId: string;
+  stationSource: StationSource;
   defaultStationId: string;
   recentStationIds: string[];
   basis: BasisId;
@@ -22,6 +26,7 @@ const STORAGE_KEY = 'inal:user-settings:v1';
 
 const DEFAULT_SETTINGS: UserSettingsState = {
   stationId: '108',
+  stationSource: 'default',
   defaultStationId: '108',
   recentStationIds: ['108', '159', '184'],
   basis: 'all',
@@ -65,6 +70,14 @@ export function loadUserSettings(): UserSettingsState {
       ? parsed.basis
       : DEFAULT_SETTINGS.basis;
 
+    // 예전 저장값에는 stationSource가 없다: 서울 그대로면 기본값, 다른 곳이면 직접 고른 것으로 본다.
+    const stationSource: StationSource =
+      parsed.stationSource === 'manual' || parsed.stationSource === 'geo' || parsed.stationSource === 'default'
+        ? parsed.stationSource
+        : raw && (parsed.stationId && parsed.stationId !== DEFAULT_SETTINGS.stationId || parsed.defaultStationId && parsed.defaultStationId !== DEFAULT_SETTINGS.defaultStationId)
+        ? 'manual'
+        : 'default';
+
     const fontScale: FontScaleMode = parsed.fontScale === 'large' ? 'large' : 'normal';
     const recentRaw = Array.isArray(parsed.recentStationIds)
       ? parsed.recentStationIds.filter(isValidStationId)
@@ -72,6 +85,7 @@ export function loadUserSettings(): UserSettingsState {
 
     return {
       stationId,
+      stationSource,
       defaultStationId,
       recentStationIds: [stationId, ...recentRaw.filter((id) => id !== stationId)].slice(0, 5),
       basis,
@@ -117,11 +131,12 @@ export function useUserSettings() {
     };
   }, []);
 
-  const selectStation = useCallback((stationId: string) => {
+  const selectStation = useCallback((stationId: string, source: StationSource = 'manual') => {
     if (!isValidStationId(stationId)) return;
     persistAndNotify({
       ...currentSettings,
       stationId,
+      stationSource: source,
       recentStationIds: [stationId, ...currentSettings.recentStationIds.filter((id) => id !== stationId)].slice(0, 5),
       updatedAt: new Date().toISOString(),
     });
@@ -133,6 +148,7 @@ export function useUserSettings() {
       ...currentSettings,
       defaultStationId,
       stationId: defaultStationId,
+      stationSource: 'manual',
       recentStationIds: [defaultStationId, ...currentSettings.recentStationIds.filter((id) => id !== defaultStationId)].slice(0, 5),
       updatedAt: new Date().toISOString(),
     });

@@ -1,11 +1,13 @@
 import React from 'react';
-import { MapPin, Settings, ChevronDown } from 'lucide-react';
+import { MapPin, Navigation, Settings, ChevronDown } from 'lucide-react';
 import { BrandLogo } from '../common/BrandLogo';
 import { getStationById, BASIS_OPTIONS } from '../../api/endpoints';
 import type { BasisId } from '../../types/api';
+import type { StationSource } from '../../store/settingsStore';
 
 interface HeaderProps {
   stationId: string;
+  stationSource?: StationSource;
   basis: BasisId;
   isDevFallbackActive?: boolean;
   onOpenRegionSelector: () => void;
@@ -14,6 +16,7 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   stationId,
+  stationSource,
   basis,
   isDevFallbackActive = false,
   onOpenRegionSelector,
@@ -38,10 +41,14 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onOpenRegionSelector}
-            aria-label={`현재 선택 지역 ${station.name}, 지역 변경하기`}
+            aria-label={`현재 선택 지역 ${station.name}${stationSource === 'geo' ? '(내 위치 기준)' : ''}, 지역 변경하기`}
             className="touch-target inline-flex items-center gap-1.5 rounded-full border border-inal-border bg-inal-surface px-3.5 py-1.5 text-xs font-bold text-inal-text shadow-sm transition active:scale-95"
           >
-            <MapPin className="h-3.5 w-3.5 text-inal-accent" />
+            {stationSource === 'geo' ? (
+              <Navigation className="h-3.5 w-3.5 text-inal-accent" aria-hidden="true" />
+            ) : (
+              <MapPin className="h-3.5 w-3.5 text-inal-accent" />
+            )}
             <span>{station.name}</span>
             <span className="hidden min-[360px]:inline text-[10px] font-normal text-inal-textSoft">
               · {basisLabel}
