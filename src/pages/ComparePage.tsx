@@ -1,8 +1,10 @@
+import { useArea } from '../hooks/useStations';
+import { AreaNote } from '../components/common/AreaNote';
 import React from 'react';
 import type { BasisId } from '../types/api';
 import type { BottomSheetDetailPayload } from '../types/viewmodel';
 import { regionTableHasLong, regionRowDelta, regionDeltaText, type RegionTableRow } from '../lib/regionDelta';
-import { BASIS_OPTIONS, DAILY_FROM_YEAR, getStationById } from '../api/endpoints';
+import { BASIS_OPTIONS, DAILY_FROM_YEAR, HUB_IDS, getStationById } from '../api/endpoints';
 import {
   useRtRegionsQuery,
   useRtNowQuery,
@@ -84,23 +86,28 @@ export const ComparePage: React.FC<ComparePageProps> = ({
   onOpenDetail,
 }) => {
   const station = getStationById(stationId);
+  // 권역: 지금 기온·생활 날씨는 고른 지점, 연도별 비교·기록·계절 신호·비 달력(지난 기록)은 권역 대표 지점(처음 8곳)
+  const area = useArea(stationId);
+  const hubStation = getStationById(area.hubId);
 
   const regionsQuery = useRtRegionsQuery(true);
   const nowQuery = useRtNowQuery(stationId, true);
-  const yearlyQuery = useStatsYearlyQuery(stationId, 'avg_temp', true);
+  const yearlyQuery = useStatsYearlyQuery(area.hubId, 'avg_temp', true);
   const [yearlyExpanded, setYearlyExpanded] = React.useState(false);
   const regionStatsQuery = useStatsRegionQuery('108,159,184', true);
   const lifeQuery = useRtLifeQuery(stationId, true);
-  const recordsQuery = useRtRecordsQuery(stationId, true);
-  const seasonsQuery = useRtSeasonsQuery(stationId, basis, true);
-  const storiesQuery = useRtStoriesQuery(stationId, true);
+  const recordsQuery = useRtRecordsQuery(area.hubId, true);
+  const seasonsQuery = useRtSeasonsQuery(area.hubId, basis, true);
+  const storiesQuery = useRtStoriesQuery(area.hubId, true);
 
   const renderNationalOverviewCard = () => {
     if (regionsQuery.isLoading) return <LoadingSkeleton label="전국 8개 관측지점 현황을 불러오는 중입니다…" />;
     if (regionsQuery.isError || !regionsQuery.data) return <ErrorState title="전국 관측지점 비교를 불러오지 못했어요" onRetry={() => regionsQuery.refetch()} />;
 
     const raw = regionsQuery.data.data;
-    const rows = (raw.rows || []).map((r) => {
+    // 지역 비교는 권역 대표 8곳끼리(예전 서버가 전 지점을 보내도 대표만)
+    const hubRows = (raw.rows || []).filter((r) => HUB_IDS.includes(String(r.id)));
+    const rows = (hubRows.length ? hubRows : raw.rows || []).map((r) => {
       const rAny = r as unknown as {
         temp?: number | null;
         diffs?: Partial<Record<BasisId, number | null>>;
@@ -150,7 +157,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
               : `습도 ${r.hm ?? '-'}% · 풍속 ${formatWindSpeed(r.ws)}`),
           primaryText: formatTemp(r.ta),
           secondaryText: isValidNumber(r.diff) ? `평소 ${formatTemp(r.diff, true)}` : undefined,
-          badgeText: String(r.id) === stationId ? '현재 선택' : undefined,
+          badgeText: String(r.id) === stationId ? '현재 선택' : String(r.id) === area.hubId ? `내 권역(${area.areaName})` : undefined,
           onSelect: () => onSelectStation(String(r.id)),
         }))}
         detail={{
@@ -163,7 +170,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
             label: r.name,
             col1: formatTemp(r.ta),
             col2: `편차 ${formatTemp(r.diff, true)}`,
-            highlight: String(r.id) === stationId,
+            highlight: String(r.id) === area.hubId,
           })),
           explanationBody: ['공통 최신 정시의 지점별 (초단기실황 − 1990~2025 같은 시기·시각 평균) 차이를 계산합니다.'],
         }}
@@ -210,7 +217,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
     if (yearlyQuery.isError || !yearlyQuery.data) return <ErrorState title="연도별 비교 데이터를 불러오지 못했어요" onRetry={() => yearlyQuery.refetch()} />;
 
     const raw = yearlyQuery.data.data;
-    const view = buildYearlyCompareView(raw, basis, station.name, yearlyExpanded);
+    const view = buildYearlyCompareView(raw, basis, hubStation.name, yearlyExpanded);
 
     return (
       <ComparisonCard
@@ -386,7 +393,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
     const r1 = recordsQuery.data?.data.rain1h;
     return (
       <RainRecordsCard
-        stationName={station.name}
+        stationName={hubStation.name}
         days={days}
         rain1h={r1 ? { value: r1.value, historicalMax: r1.historicalMax, date: r1.date } : null}
         rainStories={rainStories}
@@ -479,7 +486,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
 
     return (
       <RecordCard
-        title={`${station.name} 날씨 기록 · 계절 신호 · 30일 비 달력`}
+        title={`${hubStation.name} 날씨 기록 · 계절 신호 · 30일 비 달력`}
         subtitle="역대 극값 · 계절 신호 · 최근 30일 강수"
         provenance={{ kind: 'stats', sourceName: '기상청 ASOS 공식 일자료 (1990~2025)', referenceTime: '어제까지 집계', note: '극값·계절 신호·30일 비 달력은 ASOS 공식 일자료 기준입니다.' }}
         records={recordItems}
@@ -529,6 +536,8 @@ export const ComparePage: React.FC<ComparePageProps> = ({
         </p>
       </details>
 
+      <AreaNote area={area} />
+
       <CardCarousel cardLabels={COMPARE_CARD_LABELS} ariaLabel="과거 및 지역 비교 카드 목록">
         {[
           renderNationalOverviewCard(),
@@ -544,8 +553,8 @@ export const ComparePage: React.FC<ComparePageProps> = ({
         <StoryViewer
           stories={rainStories}
           startIndex={rainViewer}
-          stationId={stationId}
-          stationName={station.name}
+          stationId={area.hubId}
+          stationName={hubStation.name}
           onClose={() => setRainViewer(null)}
         />
       )}

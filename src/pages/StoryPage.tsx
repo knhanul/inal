@@ -1,3 +1,5 @@
+import { useArea } from '../hooks/useStations';
+import { AreaNote } from '../components/common/AreaNote';
 import { WeatherContextPanel } from '../components/cards/WeatherContextPanel';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Swords, CalendarHeart, CalendarDays, ChevronRight, HelpCircle, Plus, X } from 'lucide-react';
@@ -95,7 +97,10 @@ function seriesCtaText(event: ApiCalendarEvent): string {
   return `${name} 날씨를 해마다 실제 날짜로 보기`;
 }
 
-export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail }) => {
+export const StoryPage: React.FC<StoryPageProps> = ({ stationId: selectedStationId, onOpenDetail }) => {
+  // 권역: 이야기 탭은 모두 지난 기록으로 만드는 것이라 권역 대표 지점(처음 8곳) 자료로 본다
+  const area = useArea(selectedStationId);
+  const stationId = area.hubId;
   const station = getStationById(stationId);
   const [selectedQuestionIdx, setSelectedQuestionIdx] = useState(0);
   // 기본은 오늘 날짜(예전에는 10월 22일로 고정되어 열렸다)
@@ -880,6 +885,7 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
 
   return (
     <div className="space-y-3">
+      <AreaNote area={area} />
       <CardCarousel
         cardLabels={STORY_TAB_LABELS}
         ariaLabel="날씨 이야기 카드 목록"

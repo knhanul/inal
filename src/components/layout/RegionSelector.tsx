@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { X, Search, MapPin, Navigation, Check } from 'lucide-react';
-import { REGION_ORDER, getStationById } from '../../api/endpoints';
+import { X, Search, MapPin, Navigation, Check, Star, ChevronDown } from 'lucide-react';
+import { HUB_IDS, getStationById, hubIdOf } from '../../api/endpoints';
 import { useStations } from '../../hooks/useStations';
 import { useRtRegionsQuery } from '../../hooks/useWeatherQueries';
 import { formatTemp } from '../../api/mappers';
@@ -11,6 +11,8 @@ interface RegionSelectorProps {
   isOpen: boolean;
   currentStationId: string;
   recentStationIds: string[];
+  favoriteStationIds?: string[];
+  onToggleFavorite?: (stationId: string) => void;
   onSelectStation: (stationId: string, source?: StationSource) => void;
   onClose: () => void;
 }
@@ -19,9 +21,13 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
   isOpen,
   currentStationId,
   recentStationIds,
+  favoriteStationIds = [],
+  onToggleFavorite,
   onSelectStation,
   onClose,
 }) => {
+  // 펼친 권역(대표 지점 번호). 처음엔 지금 지점이 속한 권역만 펼친다.
+  const [openAreas, setOpenAreas] = useState<Set<string> | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [gpsBusy, setGpsBusy] = useState(false);
@@ -36,18 +42,39 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
   const filteredStations = stations.filter((st) => {
     const q = searchQuery.trim();
     if (!q) return true;
-    return st.name.includes(q) || st.regionGroup.includes(q) || st.id.includes(q);
+    return st.name.includes(q) || st.regionGroup.includes(q) || (st.areaName || '').includes(q) || st.id.includes(q);
   }).sort((a, b) => (distances ? (distances.get(a.id) ?? 0) - (distances.get(b.id) ?? 0) : 0));
 
-  // 권역별로 묶는다(검색 중에도 묶음 유지). 위치를 확인했으면 '가까운 순' 한 묶음.
-  const groups: Array<{ name: string; items: typeof filteredStations }> = distances
-    ? [{ name: '가까운 순', items: filteredStations }]
+  // 처음 8곳(권역 대표) 순서로 권역별로 묶는다. 대표 지점이 맨 앞, 나머지는 가나다순.
+  // 위치를 확인했으면 '가까운 순' 한 묶음.
+  const searching = searchQuery.trim() !== '';
+  const groups: Array<{ key: string; name: string; items: typeof filteredStations }> = distances
+    ? [{ key: 'near', name: '가까운 순', items: filteredStations }]
     : (() => {
         const m = new Map<string, typeof filteredStations>();
-        for (const st of filteredStations) m.set(st.regionGroup, [...(m.get(st.regionGroup) || []), st]);
-        const rank = (n: string) => (REGION_ORDER.indexOf(n) === -1 ? 99 : REGION_ORDER.indexOf(n));
-        return [...m.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([name, items]) => ({ name, items }));
+        for (const st of filteredStations) {
+          const hub = st.hubId || hubIdOf(st.id);
+          m.set(hub, [...(m.get(hub) || []), st]);
+        }
+        const rank = (h: string) => (HUB_IDS.indexOf(h) === -1 ? 99 : HUB_IDS.indexOf(h));
+        return [...m.entries()]
+          .sort((a, b) => rank(a[0]) - rank(b[0]))
+          .map(([hub, items]) => ({
+            key: hub,
+            name: getStationById(hub).areaName || `${getStationById(hub).name}권`,
+            items: [...items].sort((a, b) => (a.id === hub ? -1 : b.id === hub ? 1 : a.name.localeCompare(b.name, 'ko'))),
+          }));
       })();
+  const currentHub = hubIdOf(currentStationId);
+  const isOpenArea = (key: string) => distances !== null || searching || (openAreas ? openAreas.has(key) : key === currentHub);
+  const toggleArea = (key: string) => {
+    const base = openAreas ?? new Set([currentHub]);
+    const next = new Set(base);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setOpenAreas(next);
+  };
+  const favSet = new Set<string>(favoriteStationIds);
 
   const handleFindNearestGps = async () => {
     if (gpsBusy) return;
@@ -119,6 +146,34 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
             </p>
           )}
 
+          {favoriteStationIds.length > 0 && !searchQuery && (
+            <div>
+              <span className="text-[11px] font-semibold text-inal-textMuted">즐겨찾기</span>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {favoriteStationIds.map((id) => {
+                  const st = getStationById(id);
+                  const active = id === currentStationId;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        onSelectStation(id);
+                        onClose();
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                        active ? 'bg-inal-accent text-white' : 'bg-inal-surfaceSubtle text-inal-text hover:bg-inal-border'
+                      }`}
+                    >
+                      <Star className="h-3 w-3" fill="currentColor" />
+                      {st.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {recentStationIds.length > 0 && !searchQuery && (
             <div>
               <span className="text-[11px] font-semibold text-inal-textMuted">최근 선택 지역</span>
@@ -147,23 +202,35 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
           )}
 
           {groups.map((g) => (
-          <div key={g.name} className="space-y-1.5">
-            <span className="text-[11px] font-semibold text-inal-textMuted">
-              {g.name} ({g.items.length}곳)
-            </span>
+          <div key={g.key} className="space-y-1.5">
+            <button
+              type="button"
+              onClick={() => toggleArea(g.key)}
+              aria-expanded={isOpenArea(g.key)}
+              className="flex w-full items-center justify-between rounded-xl bg-inal-surfaceSubtle/60 px-3 py-2 text-left"
+            >
+              <span className="text-xs font-bold text-inal-text">
+                {g.name} <span className="font-semibold text-inal-textMuted">({g.items.length}곳)</span>
+              </span>
+              {!distances && !searching && (
+                <ChevronDown className={`h-4 w-4 text-inal-textMuted transition ${isOpenArea(g.key) ? 'rotate-180' : ''}`} />
+              )}
+            </button>
+            {isOpenArea(g.key) && (
             <div className="grid grid-cols-2 gap-2">
               {g.items.map((st) => {
                 const isSelected = st.id === currentStationId;
                 const live = liveMap.get(st.id);
+                const isFav = favSet.has(st.id);
                 return (
+                  <div key={st.id} className="relative">
                   <button
-                    key={st.id}
                     type="button"
                     onClick={() => {
                       onSelectStation(st.id);
                       onClose();
                     }}
-                    className={`flex items-center justify-between rounded-2xl border p-3 text-left transition ${
+                    className={`flex w-full items-center justify-between rounded-2xl border p-3 pr-8 text-left transition ${
                       isSelected ? 'border-inal-accent bg-inal-accentSoft/60' : 'border-inal-border bg-inal-surface hover:bg-inal-surfaceSubtle/50'
                     }`}
                   >
@@ -174,7 +241,8 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
                         <span className="text-[10px] text-inal-textSoft">({st.id})</span>
                       </div>
                       <span className="mt-0.5 block text-[11px] text-inal-textMuted">
-                        {st.regionGroup}
+                        {st.isHub ? `${st.areaName || st.regionGroup} 대표` : st.regionGroup}
+                        {distances && st.areaName ? ` · ${st.areaName}` : ''}
                         {distances?.has(st.id) ? ` · ${kmText(distances.get(st.id) as number)}` : ''}
                       </span>
                     </div>
@@ -192,9 +260,22 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
                       })()}
                     </div>
                   </button>
+                  {onToggleFavorite && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleFavorite(st.id)}
+                      aria-label={isFav ? `${st.name} 즐겨찾기 빼기` : `${st.name} 즐겨찾기`}
+                      aria-pressed={isFav}
+                      className="absolute right-1 top-1 inline-flex h-7 w-7 items-center justify-center rounded-full text-inal-textSoft"
+                    >
+                      <Star className={`h-3.5 w-3.5 ${isFav ? 'text-inal-accent' : ''}`} fill={isFav ? 'currentColor' : 'none'} />
+                    </button>
+                  )}
+                  </div>
                 );
               })}
             </div>
+            )}
           </div>
           ))}
           {groups.length === 0 && <p className="py-6 text-center text-xs text-inal-textMuted">찾는 지역이 없어요.</p>}

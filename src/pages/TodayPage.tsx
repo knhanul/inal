@@ -39,6 +39,8 @@ import { ForecastCard } from '../components/cards/ForecastCard';
 import { ComparisonCard } from '../components/cards/ComparisonCard';
 import { buildOutfitHeadline, buildOutfitSegmentsChronological } from '../lib/outfitSegments';
 import { ProxyNote } from '../components/common/ProxyNote';
+import { AreaNote } from '../components/common/AreaNote';
+import { useArea } from '../hooks/useStations';
 
 interface TodayPageProps {
   stationId: string;
@@ -64,13 +66,16 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
   const myDate = myDateToday(progress);
   const { prefetchTodayAdjacent } = usePrefetchAdjacentCards(stationId);
 
+  // 권역: 지금 날씨·예보는 고른 지점, 이야기·닮은 날·지난 기록은 권역 대표 지점(처음 8곳)
+  const area = useArea(stationId);
+  const storyStationId = area.hubId;
   const nowQuery = useRtNowQuery(stationId, true);
   const todayQuery = useRtTodayQuery(stationId, true);
-  const storiesQuery = useRtStoriesQuery(stationId, true);
+  const storiesQuery = useRtStoriesQuery(storyStationId, true);
   const forecastQuery = useRtForecastQuery(stationId, true);
-  const similarQuery = useRtSimilarQuery(stationId, true);
+  const similarQuery = useRtSimilarQuery(storyStationId, true);
   // 내 날짜가 오늘이면 그 날짜의 최근 10년 날씨(비 온 해 세기)
-  const myDateQuery = useStatsDateWeatherQuery(stationId, myDate?.month ?? 1, myDate?.day ?? 1, !!myDate, 'recent10');
+  const myDateQuery = useStatsDateWeatherQuery(storyStationId, myDate?.month ?? 1, myDate?.day ?? 1, !!myDate, 'recent10');
   const stories = useMemo(
     () => mapApiStoriesToViewModels(storiesQuery.data?.data, storiesQuery.data?.isDevFallback),
     [storiesQuery.data]
@@ -108,7 +113,8 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
       <>
         <WeatherHeroCard vm={heroVm} onOpenDetail={onOpenDetail} rainToday={rainToday} />
         <TodayLineCard stories={stories} onOpen={openViewer} myDateLine={myDateLine} />
-        <WeatherContextPanel stationId={stationId} mode="today" />
+        <AreaNote area={area} />
+        <WeatherContextPanel stationId={storyStationId} mode="today" />
       </>
     );
   };
@@ -126,6 +132,7 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
 
     return (
       <>
+      <AreaNote area={area} />
       <ProxyNote data={storiesQuery.data?.data} />
       <StoryCard story={activeStory} indexLabel={`자동 선별 ${safeIdx + 1}/${stories.length}`} onOpenDetail={onOpenDetail}>
         {stories.length > 1 && (
@@ -340,8 +347,8 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
         <StoryViewer
           stories={stories}
           startIndex={viewerIndex}
-          stationId={stationId}
-          stationName={station.name}
+          stationId={storyStationId}
+          stationName={area.hubName}
           onClose={() => setViewerIndex(null)}
           onMore={onGoStoryTab}
         />

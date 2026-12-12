@@ -13,6 +13,7 @@ import { ForecastPage } from './pages/ForecastPage';
 import { ComparePage } from './pages/ComparePage';
 import { StoryPage } from './pages/StoryPage';
 import { useRtStoriesQuery } from './hooks/useWeatherQueries';
+import { useArea } from './hooks/useStations';
 import { InstallBanner } from './components/common/InstallBanner';
 import { GeoStationPrompt } from './components/common/GeoStationPrompt';
 import { mapApiStoriesToViewModels } from './api/mappers';
@@ -29,13 +30,15 @@ function resolveInitialTab(): MainTabId {
 }
 
 export const App: React.FC = () => {
-  const { settings, selectStation, setDefaultStation, setBasis, setFontScale, resetSettings } = useUserSettings();
+  const { settings, selectStation, setDefaultStation, setBasis, setFontScale, toggleFavoriteStation, resetSettings } = useUserSettings();
   const [activeTab, setActiveTab] = useState<MainTabId>(resolveInitialTab);
   const [isRegionOpen, setIsRegionOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [activeDetail, setActiveDetail] = useState<BottomSheetDetailPayload | null>(null);
   // 새 이야기 표시: 본 적 없는 이야기(내용 해시 기준)가 있으면 하단 '이야기' 탭에 점
-  const storiesQuery = useRtStoriesQuery(settings.stationId, true);
+  // 새 이야기 표시도 이야기 탭과 같은 권역 대표 지점 기준
+  const area = useArea(settings.stationId);
+  const storiesQuery = useRtStoriesQuery(area.hubId, true);
   const progress = useStoryProgress();
   const hasNewStory = hasUnseenStories(mapApiStoriesToViewModels(storiesQuery.data?.data), progress);
 
@@ -125,6 +128,8 @@ export const App: React.FC = () => {
         isOpen={isRegionOpen}
         currentStationId={settings.stationId}
         recentStationIds={settings.recentStationIds}
+        favoriteStationIds={settings.favoriteStationIds}
+        onToggleFavorite={toggleFavoriteStation}
         onSelectStation={handleSelectStation}
         onClose={() => setIsRegionOpen(false)}
       />

@@ -12,6 +12,8 @@ export interface UserSettingsState {
   stationSource: StationSource;
   defaultStationId: string;
   recentStationIds: string[];
+  /** 즐겨찾는 지점(별표). 지점이 많아져서 자주 보는 곳을 위에 모아 둔다 */
+  favoriteStationIds: string[];
   basis: BasisId;
   fontScale: FontScaleMode;
   updatedAt: string;
@@ -29,6 +31,7 @@ const DEFAULT_SETTINGS: UserSettingsState = {
   stationSource: 'default',
   defaultStationId: '108',
   recentStationIds: ['108', '159', '184'],
+  favoriteStationIds: [],
   basis: 'all',
   fontScale: 'normal',
   updatedAt: new Date().toISOString(),
@@ -84,11 +87,16 @@ export function loadUserSettings(): UserSettingsState {
       ? parsed.recentStationIds.filter(isValidStationId)
       : DEFAULT_SETTINGS.recentStationIds;
 
+    const favoriteStationIds = Array.isArray(parsed.favoriteStationIds)
+      ? [...new Set(parsed.favoriteStationIds.filter(isValidStationId))].slice(0, 12)
+      : [];
+
     return {
       stationId,
       stationSource,
       defaultStationId,
       recentStationIds: [stationId, ...recentRaw.filter((id) => id !== stationId)].slice(0, 5),
+      favoriteStationIds,
       basis,
       fontScale,
       updatedAt: parsed.updatedAt || DEFAULT_SETTINGS.updatedAt,
@@ -164,9 +172,16 @@ export function useUserSettings() {
     persistAndNotify({ ...currentSettings, fontScale, updatedAt: new Date().toISOString() });
   }, []);
 
+  const toggleFavoriteStation = useCallback((stationId: string) => {
+    if (!isValidStationId(stationId)) return;
+    const favs = currentSettings.favoriteStationIds || [];
+    const next = favs.includes(stationId) ? favs.filter((id) => id !== stationId) : [...favs, stationId].slice(0, 12);
+    persistAndNotify({ ...currentSettings, favoriteStationIds: next, updatedAt: new Date().toISOString() });
+  }, []);
+
   const resetSettings = useCallback(() => {
     persistAndNotify({ ...DEFAULT_SETTINGS, updatedAt: new Date().toISOString() });
   }, []);
 
-  return { settings, selectStation, setDefaultStation, setBasis, setFontScale, resetSettings };
+  return { settings, selectStation, setDefaultStation, setBasis, setFontScale, toggleFavoriteStation, resetSettings };
 }

@@ -3,18 +3,35 @@ import type { StationInfo } from '../types/domain';
 
 /** 서버 목록을 못 받았을 때 쓰는 기본 8곳(예전 고정 목록). */
 export const FALLBACK_STATIONS: StationInfo[] = [
-  { id: '108', name: '서울', regionGroup: '수도권', lat: 37.5714, lon: 126.9658, gridNx: 60, gridNy: 127, isDefaultFavorite: true },
-  { id: '112', name: '인천', regionGroup: '수도권', lat: 37.4777, lon: 126.6249, gridNx: 55, gridNy: 124, isDefaultFavorite: true },
-  { id: '119', name: '수원', regionGroup: '수도권', lat: 37.2723, lon: 126.9853, gridNx: 60, gridNy: 121 },
-  { id: '133', name: '대전', regionGroup: '충청', lat: 36.372, lon: 127.3721, gridNx: 67, gridNy: 100 },
-  { id: '143', name: '대구', regionGroup: '경상', lat: 35.8779, lon: 128.6529, gridNx: 89, gridNy: 90 },
-  { id: '156', name: '광주', regionGroup: '전라', lat: 35.1729, lon: 126.8915, gridNx: 58, gridNy: 74 },
-  { id: '159', name: '부산', regionGroup: '경상', lat: 35.1047, lon: 129.032, gridNx: 98, gridNy: 76, isDefaultFavorite: true },
-  { id: '184', name: '제주', regionGroup: '제주', lat: 33.5141, lon: 126.5297, gridNx: 52, gridNy: 38 },
+  { id: '108', name: '서울', regionGroup: '수도권', lat: 37.5714, lon: 126.9658, gridNx: 60, gridNy: 127, isDefaultFavorite: true, hubId: '108', areaName: '서울권', isHub: true },
+  { id: '112', name: '인천', regionGroup: '수도권', lat: 37.4777, lon: 126.6249, gridNx: 55, gridNy: 124, isDefaultFavorite: true, hubId: '112', areaName: '인천권', isHub: true },
+  { id: '119', name: '수원', regionGroup: '수도권', lat: 37.2723, lon: 126.9853, gridNx: 60, gridNy: 121, hubId: '119', areaName: '수원권', isHub: true },
+  { id: '133', name: '대전', regionGroup: '충청', lat: 36.372, lon: 127.3721, gridNx: 67, gridNy: 100, hubId: '133', areaName: '대전권', isHub: true },
+  { id: '143', name: '대구', regionGroup: '경상', lat: 35.8779, lon: 128.6529, gridNx: 89, gridNy: 90, hubId: '143', areaName: '대구권', isHub: true },
+  { id: '156', name: '광주', regionGroup: '전라', lat: 35.1729, lon: 126.8915, gridNx: 58, gridNy: 74, hubId: '156', areaName: '광주권', isHub: true },
+  { id: '159', name: '부산', regionGroup: '경상', lat: 35.1047, lon: 129.032, gridNx: 98, gridNy: 76, isDefaultFavorite: true, hubId: '159', areaName: '부산권', isHub: true },
+  { id: '184', name: '제주', regionGroup: '제주', lat: 33.5141, lon: 126.5297, gridNx: 52, gridNy: 38, hubId: '184', areaName: '제주권', isHub: true },
 ];
 
 /** 권역 표시 순서(지역 선택 화면 묶음). 목록에 없는 권역은 뒤에 붙는다. */
 export const REGION_ORDER = ['수도권', '경기북부', '강원', '충청', '전라', '경상', '제주'];
+
+/**
+ * 권역(2026-12-12): 처음 8곳이 권역 대표, 나머지 지점은 서버(/api/stations 의 hub_station_id·area_name)가 정한 권역에 속한다.
+ * 지금 날씨·예보는 고른 지점 자료, 이야기·지난 기록으로 만드는 비교는 권역 대표 지점 자료로 본다.
+ */
+export const HUB_IDS = FALLBACK_STATIONS.map((s) => s.id);
+const rad = (d: number) => (d * Math.PI) / 180;
+function km(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2 - lon1) / 2) ** 2;
+  return 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+/** 서버가 권역을 안 주면(예전 서버) 좌표로 가장 가까운 대표 지점 */
+export function nearestHubId(lat: number, lon: number): string {
+  let best = FALLBACK_STATIONS[0];
+  for (const h of FALLBACK_STATIONS) if (km(lat, lon, h.lat, h.lon) < km(lat, lon, best.lat, best.lon)) best = h;
+  return best.id;
+}
 
 /**
  * 현재 쓰는 관측지점 목록(서버 /api/stations 의 활성 지점). 배열은 그대로 두고 내용만 바꾼다 —
@@ -37,7 +54,17 @@ function setStations(list: StationInfo[]) {
   stationsVer++;
   stationListeners.forEach((fn) => fn());
 }
-type ServerStation = { station_id: string | number; station_name?: string; region?: string | null; enabled?: boolean | number; latitude?: number | null; longitude?: number | null };
+type ServerStation = {
+  station_id: string | number;
+  station_name?: string;
+  region?: string | null;
+  enabled?: boolean | number;
+  latitude?: number | null;
+  longitude?: number | null;
+  hub_station_id?: string | number | null;
+  hub_name?: string | null;
+  area_name?: string | null;
+};
 export function toStationInfo(rows: ServerStation[]): StationInfo[] {
   const fb = new Map(FALLBACK_STATIONS.map((s) => [s.id, s]));
   return rows
@@ -45,7 +72,22 @@ export function toStationInfo(rows: ServerStation[]): StationInfo[] {
     .map((r) => {
       const id = String(r.station_id);
       const f = fb.get(id);
-      return { id, name: r.station_name || f?.name || id, regionGroup: r.region || f?.regionGroup || '기타', lat: Number(r.latitude), lon: Number(r.longitude), gridNx: f?.gridNx ?? 0, gridNy: f?.gridNy ?? 0, isDefaultFavorite: f?.isDefaultFavorite };
+      const lat = Number(r.latitude), lon = Number(r.longitude);
+      const hubId = HUB_IDS.includes(id) ? id : r.hub_station_id != null && r.hub_station_id !== '' ? String(r.hub_station_id) : nearestHubId(lat, lon);
+      const hubName = r.hub_name || fb.get(hubId)?.name || hubId;
+      return {
+        id,
+        name: r.station_name || f?.name || id,
+        regionGroup: r.region || f?.regionGroup || '기타',
+        lat,
+        lon,
+        gridNx: f?.gridNx ?? 0,
+        gridNy: f?.gridNy ?? 0,
+        isDefaultFavorite: f?.isDefaultFavorite,
+        hubId,
+        areaName: r.area_name || `${hubName}권`,
+        isHub: HUB_IDS.includes(id),
+      };
     });
 }
 try {
@@ -82,6 +124,19 @@ export const BASIS_OPTIONS: Array<{ id: BasisId; label: string; subLabel: string
 
 export function getStationById(stationId: string): StationInfo {
   return ASOS_STATIONS.find((s) => s.id === stationId) || ASOS_STATIONS[0];
+}
+
+/** 이야기·지난 기록을 볼 권역 대표 지점 번호(대표 지점이거나 모르면 자기 자신) */
+export function hubIdOf(stationId: string): string {
+  const st = ASOS_STATIONS.find((s) => s.id === stationId);
+  return st?.hubId || stationId;
+}
+/** 권역 이름(예: 서울권) */
+export function areaNameOf(stationId: string): string {
+  const st = ASOS_STATIONS.find((s) => s.id === stationId);
+  if (st?.areaName) return st.areaName;
+  const hub = ASOS_STATIONS.find((s) => s.id === hubIdOf(stationId));
+  return hub ? `${hub.name}권` : '';
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');

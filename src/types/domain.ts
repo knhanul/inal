@@ -13,6 +13,11 @@ export interface StationInfo {
   gridNx: number;
   gridNy: number;
   isDefaultFavorite?: boolean;
+  /** 권역 대표 지점(처음 8곳 중 하나). 대표 지점이면 자기 자신 */
+  hubId?: string;
+  /** 권역 이름(예: 서울권) */
+  areaName?: string;
+  isHub?: boolean;
 }
 
 export interface DataProvenance {
