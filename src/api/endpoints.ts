@@ -1,7 +1,8 @@
 import type { BasisId } from '../types/api';
 import type { StationInfo } from '../types/domain';
 
-export const ASOS_STATIONS: StationInfo[] = [
+/** 서버 목록을 못 받았을 때 쓰는 기본 8곳(예전 고정 목록). */
+export const FALLBACK_STATIONS: StationInfo[] = [
   { id: '108', name: '서울', regionGroup: '수도권', lat: 37.5714, lon: 126.9658, gridNx: 60, gridNy: 127, isDefaultFavorite: true },
   { id: '112', name: '인천', regionGroup: '수도권', lat: 37.4777, lon: 126.6249, gridNx: 55, gridNy: 124, isDefaultFavorite: true },
   { id: '119', name: '수원', regionGroup: '수도권', lat: 37.2723, lon: 126.9853, gridNx: 60, gridNy: 121 },
@@ -11,6 +12,67 @@ export const ASOS_STATIONS: StationInfo[] = [
   { id: '159', name: '부산', regionGroup: '경상', lat: 35.1047, lon: 129.032, gridNx: 98, gridNy: 76, isDefaultFavorite: true },
   { id: '184', name: '제주', regionGroup: '제주', lat: 33.5141, lon: 126.5297, gridNx: 52, gridNy: 38 },
 ];
+
+/** 권역 표시 순서(지역 선택 화면 묶음). 목록에 없는 권역은 뒤에 붙는다. */
+export const REGION_ORDER = ['수도권', '경기북부', '강원', '충청', '전라', '경상', '제주'];
+
+/**
+ * 현재 쓰는 관측지점 목록(서버 /api/stations 의 활성 지점). 배열은 그대로 두고 내용만 바꾼다 —
+ * 그래서 ASOS_STATIONS 를 직접 읽는 곳(GPS 최근접·설정 검증)도 새 목록을 본다.
+ */
+export const ASOS_STATIONS: StationInfo[] = [...FALLBACK_STATIONS];
+const STATIONS_CACHE_KEY = 'inal.stations.v1';
+let stationsVer = 0;
+const stationListeners = new Set<() => void>();
+export const stationsVersion = () => stationsVer;
+export function subscribeStations(fn: () => void) {
+  stationListeners.add(fn);
+  return () => {
+    stationListeners.delete(fn);
+  };
+}
+function setStations(list: StationInfo[]) {
+  if (!list.length) return;
+  ASOS_STATIONS.splice(0, ASOS_STATIONS.length, ...list);
+  stationsVer++;
+  stationListeners.forEach((fn) => fn());
+}
+type ServerStation = { station_id: string | number; station_name?: string; region?: string | null; enabled?: boolean | number; latitude?: number | null; longitude?: number | null };
+export function toStationInfo(rows: ServerStation[]): StationInfo[] {
+  const fb = new Map(FALLBACK_STATIONS.map((s) => [s.id, s]));
+  return rows
+    .filter((r) => r && (r.enabled === undefined || Boolean(Number(r.enabled))) && r.latitude != null && r.longitude != null && Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude)))
+    .map((r) => {
+      const id = String(r.station_id);
+      const f = fb.get(id);
+      return { id, name: r.station_name || f?.name || id, regionGroup: r.region || f?.regionGroup || '기타', lat: Number(r.latitude), lon: Number(r.longitude), gridNx: f?.gridNx ?? 0, gridNy: f?.gridNy ?? 0, isDefaultFavorite: f?.isDefaultFavorite };
+    });
+}
+try {
+  const cached = typeof localStorage !== 'undefined' ? localStorage.getItem(STATIONS_CACHE_KEY) : null;
+  if (cached) setStations(toStationInfo(JSON.parse(cached)));
+} catch {
+  /* 저장된 목록이 깨졌으면 기본 8곳 */
+}
+/** 앱 시작 때 한 번: 서버 활성 지점으로 목록을 바꾼다. 실패하면 지금 목록(기본 8곳 또는 지난번 목록)을 그대로 쓴다. */
+export async function refreshStations(): Promise<void> {
+  try {
+    const res = await fetch((import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '') + '/stations');
+    if (!res.ok) return;
+    const body = (await res.json()) as { data?: ServerStation[] } | ServerStation[];
+    const rows = Array.isArray(body) ? body : body.data || [];
+    const list = toStationInfo(rows);
+    if (!list.length) return;
+    setStations(list);
+    try {
+      localStorage.setItem(STATIONS_CACHE_KEY, JSON.stringify(rows));
+    } catch {
+      /* 저장 못 해도 괜찮음 */
+    }
+  } catch {
+    /* 네트워크 실패: 기본 목록 유지 */
+  }
+}
 
 export const BASIS_OPTIONS: Array<{ id: BasisId; label: string; subLabel: string }> = [
   { id: 'all', label: '전체 기간', subLabel: '일자료 1970~ · 시간자료 1990~' },

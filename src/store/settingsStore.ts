@@ -36,7 +36,8 @@ const DEFAULT_SETTINGS: UserSettingsState = {
 
 function isValidStationId(id: string | null | undefined): id is string {
   if (!id) return false;
-  return ASOS_STATIONS.some((s) => s.id === id);
+  // 서버 목록을 받기 전에도 저장된 지점(예: 새로 늘어난 동두천 98)을 지우지 않게, 숫자 지점번호면 받아 둔다
+  return ASOS_STATIONS.some((s) => s.id === id) || /^\d{2,3}$/.test(id);
 }
 
 function isValidBasis(basis: string | null | undefined): basis is BasisId {

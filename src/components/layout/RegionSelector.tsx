@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Search, MapPin, Navigation, Check } from 'lucide-react';
-import { ASOS_STATIONS, getStationById } from '../../api/endpoints';
+import { REGION_ORDER, getStationById } from '../../api/endpoints';
+import { useStations } from '../../hooks/useStations';
 import { useRtRegionsQuery } from '../../hooks/useWeatherQueries';
 import { formatTemp } from '../../api/mappers';
 import type { StationSource } from '../../store/settingsStore';
@@ -27,15 +28,26 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
   // 이번에 위치를 확인했으면 지점마다 거리(km)를 보여 주고 가까운 순으로 늘어놓는다(좌표 자체는 버림)
   const [distances, setDistances] = useState<Map<string, number> | null>(null);
   const regionsQuery = useRtRegionsQuery(isOpen);
+  const stations = useStations();
 
   if (!isOpen) return null;
 
   const liveMap = new Map((regionsQuery.data?.data.rows || []).map((row) => [String(row.id), row]));
-  const filteredStations = ASOS_STATIONS.filter((st) => {
+  const filteredStations = stations.filter((st) => {
     const q = searchQuery.trim();
     if (!q) return true;
     return st.name.includes(q) || st.regionGroup.includes(q) || st.id.includes(q);
   }).sort((a, b) => (distances ? (distances.get(a.id) ?? 0) - (distances.get(b.id) ?? 0) : 0));
+
+  // 권역별로 묶는다(검색 중에도 묶음 유지). 위치를 확인했으면 '가까운 순' 한 묶음.
+  const groups: Array<{ name: string; items: typeof filteredStations }> = distances
+    ? [{ name: '가까운 순', items: filteredStations }]
+    : (() => {
+        const m = new Map<string, typeof filteredStations>();
+        for (const st of filteredStations) m.set(st.regionGroup, [...(m.get(st.regionGroup) || []), st]);
+        const rank = (n: string) => (REGION_ORDER.indexOf(n) === -1 ? 99 : REGION_ORDER.indexOf(n));
+        return [...m.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([name, items]) => ({ name, items }));
+      })();
 
   const handleFindNearestGps = async () => {
     if (gpsBusy) return;
@@ -48,7 +60,7 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
       return;
     }
     const near = r.station;
-    setDistances(new Map(ASOS_STATIONS.map((st) => [st.id, distanceKm(r.lat, r.lon, st.lat, st.lon)])));
+    setDistances(new Map(stations.map((st) => [st.id, distanceKm(r.lat, r.lon, st.lat, st.lon)])));
     setGpsStatus(`가장 가까운 '${near.name}' 관측소(약 ${kmText(r.km)})로 바꿨어요.`);
     onSelectStation(near.id, 'geo');
     window.setTimeout(onClose, 1200);
@@ -67,21 +79,18 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
         style={{ paddingBottom: 'calc(var(--safe-bottom) + 1rem)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-inal-border px-5 pt-4 pb-3">
+        <div className="flex items-center justify-between border-b border-inal-border px-5 pt-3 pb-2">
           <div>
             <h2 id="region-selector-title" className="text-base font-bold text-inal-text">
               관측지점(지역) 선택
             </h2>
-            <p className="text-[11px] text-inal-textMuted">
-              날씨를 확인할 지역을 골라 주세요.
-            </p>
           </div>
           <button type="button" onClick={onClose} aria-label="지역 선택 닫기" className="touch-target -mr-2 inline-flex items-center justify-center rounded-full text-inal-textMuted">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="overflow-y-auto px-5 py-4 space-y-4">
+        <div className="overflow-y-auto px-5 py-3 space-y-3">
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-inal-textSoft" />
@@ -89,7 +98,7 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="지역명 또는 지점번호 검색 (예: 서울, 부산)"
+                placeholder="지역·권역 검색 (예: 동두천, 강원)"
                 className="h-11 w-full rounded-xl border border-inal-border bg-inal-surfaceSubtle/60 pl-9 pr-3 text-xs text-inal-text placeholder:text-inal-textSoft focus:border-inal-accent focus:outline-none"
               />
             </div>
@@ -137,12 +146,13 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
             </div>
           )}
 
-          <div className="space-y-2">
+          {groups.map((g) => (
+          <div key={g.name} className="space-y-1.5">
             <span className="text-[11px] font-semibold text-inal-textMuted">
-              공식 관측지점 ({filteredStations.length}곳)
+              {g.name} ({g.items.length}곳)
             </span>
             <div className="grid grid-cols-2 gap-2">
-              {filteredStations.map((st) => {
+              {g.items.map((st) => {
                 const isSelected = st.id === currentStationId;
                 const live = liveMap.get(st.id);
                 return (
@@ -186,6 +196,8 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
               })}
             </div>
           </div>
+          ))}
+          {groups.length === 0 && <p className="py-6 text-center text-xs text-inal-textMuted">찾는 지역이 없어요.</p>}
         </div>
       </div>
     </div>

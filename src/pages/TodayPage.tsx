@@ -38,6 +38,7 @@ import { StoryCard } from '../components/cards/StoryCard';
 import { ForecastCard } from '../components/cards/ForecastCard';
 import { ComparisonCard } from '../components/cards/ComparisonCard';
 import { buildOutfitHeadline, buildOutfitSegmentsChronological } from '../lib/outfitSegments';
+import { ProxyNote } from '../components/common/ProxyNote';
 
 interface TodayPageProps {
   stationId: string;
@@ -124,6 +125,8 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
     const activeStory = stories[safeIdx];
 
     return (
+      <>
+      <ProxyNote data={storiesQuery.data?.data} />
       <StoryCard story={activeStory} indexLabel={`자동 선별 ${safeIdx + 1}/${stories.length}`} onOpenDetail={onOpenDetail}>
         {stories.length > 1 && (
           <div className="space-y-1.5" data-no-carousel-swipe="true">
@@ -156,6 +159,7 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
           </div>
         )}
       </StoryCard>
+      </>
     );
   };
 
