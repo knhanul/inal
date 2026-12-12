@@ -14,7 +14,12 @@ import {
   useStatsDateBattleQuery,
   useRtRecordsQuery,
   useCalendarEventsQuery,
+  useRtStoriesQuery,
 } from '../hooks/useWeatherQueries';
+import { mapApiStoriesToViewModels } from '../api/mappers';
+import { StoryViewer } from '../components/story/StoryViewer';
+import { WeatherQuizCard, StoryDexCard, SavedStoriesCard, MyDatesCard } from '../components/story/StoryExtras';
+import { hasUnseenStories, markStoriesSeen, useStoryProgress } from '../lib/storyProgress';
 import { eventsOfYear, sameMonthDayEvents, shortEventLabel } from '../lib/calendarEvents';
 import { resolveSeriesTargetFromSearch, seriesTargetForEvent, seriesTargetKey } from '../lib/dateSeries';
 import type { SeriesTarget } from '../lib/dateSeries';
@@ -32,12 +37,16 @@ interface StoryPageProps {
 }
 
 const STORY_TAB_LABELS = [
+  '오늘의 이야기',
   '질문으로 보는 날씨',
   '날짜로 보는 날씨',
   '날씨 배틀',
   '절기·복날',
   '과거 같은 날·기록',
+  '도감·저장·내 날짜',
 ];
+/** '날짜로 보는 날씨' 카드 자리(칩 순서) */
+const DATE_CARD_INDEX = 2;
 
 /** 시험(수능·학력고사)은 강조, 명절은 차분하게 그리려고 나눠 둔다. */
 const EXAM_KINDS = new Set(['csat', 'hakryeok']);
@@ -89,14 +98,20 @@ function seriesCtaText(event: ApiCalendarEvent): string {
 export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail }) => {
   const station = getStationById(stationId);
   const [selectedQuestionIdx, setSelectedQuestionIdx] = useState(0);
-  const [selectedMonth, setSelectedMonth] = useState(10);
-  const [selectedDay, setSelectedDay] = useState(22);
+  // 기본은 오늘 날짜(예전에는 10월 22일로 고정되어 열렸다)
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth() + 1);
+  const [selectedDay, setSelectedDay] = useState(() => new Date().getDate());
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [jump, setJump] = useState<{ index: number; nonce: number } | null>(null);
+  const storiesQuery = useRtStoriesQuery(stationId, true);
+  const todayStories = useMemo(() => mapApiStoriesToViewModels(storiesQuery.data?.data), [storiesQuery.data]);
+  const progress = useStoryProgress();
   // 같은 월·일 통계 기간: 최근 10년(기본, 웹과 같다) 또는 전체(일자료 첫해 1970년부터).
   const [datePeriod, setDatePeriod] = useState<'recent10' | 'all'>('recent10');
   // '날짜로 보는 날씨' 카드가 보일 때만 특정일 달력을 부른다(캐러셀 1번째).
   // 주소에 특정일(?series=…)이 실려 있으면 그 카드부터 열리므로 처음부터 1로 둔다.
   const [activeCardIndex, setActiveCardIndex] = useState(() =>
-    typeof window !== 'undefined' && resolveSeriesTargetFromSearch(window.location.search) ? 1 : 0,
+    typeof window !== 'undefined' && resolveSeriesTargetFromSearch(window.location.search) ? DATE_CARD_INDEX : 0,
   );
   // null 이면 '올해'(이벤트가 없으면 가장 최근 해)를 쓴다.
   const [calendarYear, setCalendarYear] = useState<number | null>(null);
@@ -129,7 +144,7 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
     // 학력고사 첫 시행(1981-11-24)부터. 수능일(학력고사)를 한 계열로 이어 보려면 1981년 달력까지 필요하다.
     return { from: 1981, to: thisYear + 2, thisYear, todayKey };
   }, []);
-  const calendarQuery = useCalendarEventsQuery(calendarRange.from, calendarRange.to, activeCardIndex === 1);
+  const calendarQuery = useCalendarEventsQuery(calendarRange.from, calendarRange.to, activeCardIndex === DATE_CARD_INDEX);
   const calendarEvents = calendarQuery.data?.data.events ?? [];
 
   const battleCaseLabel = (c: { month: number; day: number }) => `${c.month}월 ${c.day}일`;
@@ -210,6 +225,49 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+
+  // 오늘의 이야기(서버가 고른 최대 4개) + 넘겨 보기 + 오늘의 퀴즈
+  const renderTodayStoriesCard = () => {
+    if (storiesQuery.isLoading) return <LoadingSkeleton label="오늘의 이야기를 고르는 중입니다…" />;
+    if (todayStories.length === 0) return null;
+    return (
+      <div className="space-y-3">
+        <article className="rounded-card border border-inal-border bg-inal-surface p-5 shadow-card">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[15px] font-bold text-inal-text">{station.name} 오늘의 이야기</h3>
+            <button type="button" onClick={() => setViewerIndex(0)} className="rounded-full bg-inal-accent px-3 py-1.5 text-[12px] font-bold text-white">
+              넘겨 보기
+            </button>
+          </div>
+          <ol className="mt-3 space-y-1.5">
+            {todayStories.map((st, idx) => (
+              <li key={st.id}>
+                <button
+                  type="button"
+                  onClick={() => setViewerIndex(idx)}
+                  className="flex w-full items-center gap-2 rounded-xl bg-inal-surfaceSubtle/60 px-3 py-2.5 text-left"
+                >
+                  <span className="w-4 shrink-0 text-[12px] font-bold tabular-nums text-inal-textSoft">{idx + 1}</span>
+                  <span className="min-w-0 flex-1 text-[13px] font-semibold leading-snug text-inal-text">{st.title}</span>
+                  {hasUnseenStories([st], progress) && (
+                    <span className="shrink-0 rounded-full bg-inal-accentSoft px-1.5 py-px text-[10px] font-bold text-inal-accent">새 이야기</span>
+                  )}
+                  <ChevronRight className="h-4 w-4 shrink-0 text-inal-textSoft" />
+                </button>
+              </li>
+            ))}
+          </ol>
+        </article>
+        <WeatherQuizCard
+          stories={todayStories}
+          onOpenStory={(i) => {
+            markStoriesSeen([todayStories[i]]);
+            setViewerIndex(i);
+          }}
+        />
+      </div>
+    );
+  };
 
   const renderQuestionsCard = () => {
     if (highlightsQuery.isLoading) return <LoadingSkeleton label="관측 통계로 답하는 질문 카드를 불러오는 중입니다…" />;
@@ -826,18 +884,42 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId, onOpenDetail })
         cardLabels={STORY_TAB_LABELS}
         ariaLabel="날씨 이야기 카드 목록"
         // 주소에 특정일(?series=…)이 실려 있으면 그 카드(2번째)부터 연다 — 새로고침·공유 링크가 같은 화면으로 이어진다.
-        initialIndex={seriesTarget ? 1 : 0}
+        initialIndex={seriesTarget ? DATE_CARD_INDEX : 0}
         onIndexChange={setActiveCardIndex}
+        jumpTo={jump}
       >
         {/* 배열로 넘기면 React 가 key 를 요구해 콘솔 경고가 난다 — 카드마다 key 를 붙인 조각으로 감싼다(화면에는 영향 없음). */}
         {[
+          <React.Fragment key="story-today">{renderTodayStoriesCard()}</React.Fragment>,
           <React.Fragment key="story-questions">{renderQuestionsCard()}</React.Fragment>,
           <React.Fragment key="story-date">{renderDateWeatherCard()}</React.Fragment>,
           <React.Fragment key="story-battle"><WeatherContextPanel stationId={stationId} mode="battle" /><details><summary className="p-3 text-sm">기존 날짜별 상세 비교</summary>{renderWeatherBattleCard()}</details></React.Fragment>,
           <React.Fragment key="story-season"><WeatherContextPanel stationId={stationId} mode="season" /></React.Fragment>,
           <React.Fragment key="story-records">{renderHistoricalRecordsStoryCard()}</React.Fragment>,
+          <div key="story-mine" className="space-y-3">
+            <StoryDexCard />
+            <SavedStoriesCard stationId={stationId} />
+            <MyDatesCard
+              onPick={(m, d) => {
+                if (seriesTarget) exitSeriesMode();
+                setSelectedMonth(m);
+                setSelectedDay(d);
+                setJump({ index: DATE_CARD_INDEX, nonce: Date.now() });
+              }}
+            />
+          </div>,
         ]}
       </CardCarousel>
+      {viewerIndex !== null && todayStories.length > 0 && (
+        <StoryViewer
+          stories={todayStories}
+          startIndex={viewerIndex}
+          stationId={stationId}
+          stationName={station.name}
+          onClose={() => setViewerIndex(null)}
+          onMore={() => setJump({ index: 1, nonce: Date.now() })}
+        />
+      )}
     </div>
   );
 };

@@ -395,6 +395,17 @@ export function getDevFallbackStories(stationId: string): ApiRtStoriesResponse {
     station: { id: st.id, name: st.name },
     basis: '1990년 이후',
     totalCandidates: 13,
+    rainCalendar: {
+      days: Array.from({ length: 30 }, (_, i) => {
+        const d = new Date(Date.now() - (29 - i) * 86400000 + 9 * 3600000).toISOString().slice(0, 10);
+        const mmList: Record<number, number> = { 3: 2.5, 4: 18.0, 11: 0.4, 17: 6.5, 18: 33.0, 24: 1.2 };
+        if (i === 29) return { date: d, state: 'pending' as const, mm: null };
+        if (i === 8) return { date: d, state: 'missing' as const, mm: null };
+        const mm = mmList[i];
+        return mm ? { date: d, state: 'wet' as const, mm } : { date: d, state: 'dry' as const, mm: 0 };
+      }),
+      note: '개발용 예시 비 달력',
+    },
     stories: [
       {
         id: 'story-now-warm',

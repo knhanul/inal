@@ -377,7 +377,7 @@ export const Forecast72Chart: React.FC<Forecast72ChartProps> = ({ slots, slotTim
               }`}
             >
               <span className="text-[9px] font-semibold tabular-nums leading-none text-inal-textMuted">
-                {i === 0 ? '지금' : s.timeLabel}
+                {s.timeLabel}
               </span>
               <WeatherIcon condition={s.conditionIcon} size="sm" label={s.conditionText} />
               <span className="text-[11px] font-bold tabular-nums leading-none text-inal-text">{s.tempText}</span>

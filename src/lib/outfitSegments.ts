@@ -28,6 +28,23 @@ const WEAR: Array<[number, string]> = [
   [-99, '패딩·목도리'],
 ];
 
+/** 안에 입을 옷: 가장 따뜻한 시각 기온 기준. 겉옷 표와 따로 두어 추운 날 '안: 패딩'처럼 겉옷이 복사되지 않게 함 */
+const INNER: Array<[number, string]> = [
+  [28, '민소매·반팔'],
+  [23, '반팔 티셔츠'],
+  [20, '긴팔 티셔츠'],
+  [17, '맨투맨·얇은 니트'],
+  [12, '얇은 니트·셔츠'],
+  [9, '니트·셔츠'],
+  [5, '두꺼운 니트·히트텍'],
+  [-99, '기모 티·히트텍'],
+];
+
+export function innerOf(t: number): string {
+  const hit = INNER.find(([lo]) => t >= lo);
+  return hit ? hit[1] : '기모 티·히트텍';
+}
+
 const RULE = { easyLayerSeg: 8, easyLayerDay: 10, wind: 5, hotT: 25, hotRH: 70, popHigh: 60 };
 
 export function wearOf(t: number): string {
@@ -142,7 +159,7 @@ function buildSegment(
     minTa = cold.ta;
     maxTa = warm.ta;
     const o = wearOf(cold.ta);
-    const i = wearOf(warm.ta);
+    const i = innerOf(warm.ta);
     outer = o;
     inner = i;
     const segR = Math.round((warm.ta - cold.ta) * 10) / 10;

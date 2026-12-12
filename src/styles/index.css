@@ -3,16 +3,16 @@
 @tailwind utilities;
 
 :root {
-  --inal-outer-bg: #EAE6DD;
-  --inal-bg: #F6F3EC;
+  --inal-outer-bg: #E6EDF8;
+  --inal-bg: #F4F8FF;
   --inal-surface: #FFFFFF;
-  --inal-surface-subtle: #F2EFE8;
-  --inal-text: #23262E;
-  --inal-text-muted: #5A606D;
-  --inal-text-soft: #858C99;
-  --inal-border: #E6E1D7;
-  --inal-accent: #E06D44;
-  --inal-accent-soft: #FDF0EB;
+  --inal-surface-subtle: #EEF3FB;
+  --inal-text: #0D1B3D;
+  --inal-text-muted: #5E7090;
+  --inal-text-soft: #8A99B4;
+  --inal-border: #E0E8F4;
+  --inal-accent: #026EF8;
+  --inal-accent-soft: #E8F3FF;
   --inal-weather-sunny: #E59A28;
   --inal-weather-cloudy: #64748B;
   --inal-weather-rain: #2B6CB0;

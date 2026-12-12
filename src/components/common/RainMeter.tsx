@@ -1,7 +1,7 @@
 import React from 'react';
 import { Umbrella } from 'lucide-react';
 import type { RainInfo, RainLevel } from '../../api/rainIntensity';
-import { RAIN_SCALE_TEXT, summarizeRainSlots } from '../../api/rainIntensity';
+import { RAIN_SCALE_TEXT, summarizeRainSlots, umbrellaGuideForSlots } from '../../api/rainIntensity';
 
 const BAR_HEIGHTS = [4, 6, 8, 10];
 
@@ -52,7 +52,7 @@ export const RainCellText: React.FC<{ rain?: RainInfo; compact?: boolean }> = ({
 
 /** 여러 칸 위에 한 줄 요약('15~17시 비 소식 · 합계 약 22mm · 가장 셀 때 16시 강한 비')과 기준표. */
 export const RainSummaryLine: React.FC<{ slots: Array<{ timeLabel: string; rain?: RainInfo }> }> = ({ slots }) => {
-  const summary = summarizeRainSlots(slots.map((s, i) => ({ timeLabel: i === 0 ? '지금' : s.timeLabel, rain: s.rain })));
+  const summary = summarizeRainSlots(slots.map((s) => ({ timeLabel: s.timeLabel, rain: s.rain })));
   if (!summary) return null;
   const anyRain = slots.some((s) => s.rain && s.rain.level > 0 && !s.rain.isSnow);
   return (
@@ -64,6 +64,21 @@ export const RainSummaryLine: React.FC<{ slots: Array<{ timeLabel: string; rain?
       {anyRain && (
         <p className="mt-1 text-[10px] font-medium leading-snug text-sky-800/80">기상청 기준: {RAIN_SCALE_TEXT}</p>
       )}
+    </div>
+  );
+};
+
+/** 옷차림 가이드 옆에 두는 우산 가이드(참고용). 비·눈 칸이 없으면 '우산 필요 없어요'. */
+export const UmbrellaGuide: React.FC<{ slots: Array<{ rain?: RainInfo }> }> = ({ slots }) => {
+  const text = umbrellaGuideForSlots(slots);
+  return (
+    <div className="flex items-start gap-1.5 rounded-xl border border-inal-border/70 bg-inal-surfaceSubtle/60 px-2.5 py-2">
+      <Umbrella size={14} aria-hidden="true" className={`mt-px shrink-0 ${text ? 'text-sky-700' : 'text-inal-textSoft'}`} />
+      <p className="text-[11px] font-medium leading-snug text-inal-text">
+        <span className="font-bold">우산 </span>
+        {text || '이 시간 동안은 우산이 필요 없어요'}
+        <span className="ml-1 rounded bg-white px-1 py-px text-[9px] font-semibold text-inal-textSoft">참고용</span>
+      </p>
     </div>
   );
 };

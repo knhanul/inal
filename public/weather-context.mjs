@@ -5,6 +5,7 @@ const E = (s) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
 const fmt = (v, u = "℃") => (Number.isFinite(v) ? `${v.toFixed(1)}${u}` : "자료 없음");
+const cmpWord = (v) => !Number.isFinite(v) ? "비교 자료 없음" : Math.abs(v) < 0.5 ? "오늘이 비슷해요" : `오늘이 ${Math.abs(Math.round(v * 10) / 10)}℃ ${v > 0 ? "높아요" : "낮아요"}`;
 const sg = (v, u = "℃") =>
   Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v.toFixed(1)}${u}` : "비교 불가";
 const todayKst = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
@@ -143,7 +144,7 @@ function recentHtml(d) {
       : Math.abs(d.diff) < 0.05
         ? "어제 같은 시각과 기온이 같아요"
         : `어제 같은 시각보다 ${fmt(Math.abs(d.diff))} ${d.diff > 0 ? "높아요" : "낮아요"}`;
-  return `<p class="wc-lead">${E(headline)}</p><p>${E(d.message)} · ${E(d.station.name)}</p><p class="wc-note">${E(d.source)}${d.grid ? ` (${d.grid.nx},${d.grid.ny}) · ${E(d.grid.note)}` : ""}</p>${d.available ? `<p>오늘 ${fmt(d.value)} / 어제 ${fmt(d.previous)}</p>` : ""}${d.recent7.computed === false ? '<p>기준 실황 시각이 없어 최근 7일 비교는 아직 계산하지 않았어요.</p>' : `<p>최근 7일 같은 시각 평균 ${fmt(d.recent7.mean)} · ${d.recent7.days}/7일 · 오늘과 ${sg(d.recent7.diff)}</p>`}${d.extras.map((x) => `<p>${E(x.label)} 어제보다 ${sg(x.diff, x.unit)}</p>`).join("")}<details><summary>비교 근거·시간별 그래프 보기</summary>${lineChart(d.series)}${table(
+  return `<p class="wc-lead">${E(headline)}</p><p>${E(d.message)} · ${E(d.station.name)}</p><p class="wc-note">${E(d.source)}${d.grid ? ` (${d.grid.nx},${d.grid.ny}) · ${E(d.grid.note)}` : ""}</p>${d.available ? `<p>오늘 ${fmt(d.value)} / 어제 ${fmt(d.previous)}</p>` : ""}${d.recent7.computed === false ? '<p>기준 실황 시각이 없어 최근 7일 비교는 아직 계산하지 않았어요.</p>' : `<p>최근 7일 같은 시각 평균 ${fmt(d.recent7.mean)} · ${d.recent7.days}/7일 · ${cmpWord(d.recent7.diff)}</p>`}${d.extras.map((x) => `<p>${E(x.label)} 어제보다 ${sg(x.diff, x.unit)}</p>`).join("")}<details><summary>비교 근거·시간별 그래프 보기</summary>${lineChart(d.series)}${table(
     ["시각(KST)", "오늘(℃)", "어제(℃)"],
     d.series.map((p) => [`${p.hour}시`, fmt(p.today), fmt(p.yesterday)]),
   )}<h3>최근 완료일 ASOS 최고·최저 (별도 자료)</h3><p class="wc-note">${E(d.dailySource || "기상청 ASOS 공식 일자료")}</p>${table(
@@ -185,8 +186,14 @@ function meaningLead(d) {
     `<li><b>${name}</b> (${p.from}~${p.to}): ${p.years ? `${p.holds}/${p.years}년 맞음` : "판정된 해 없음"}${p.metricLabel ? ` · ${E(h.metric.label)} ${E(p.metricLabel)}` : ""}</li>`;
   return `<h3>${E(h.question)}</h3>${d.meaning ? `<p class="wc-sub">${E(d.name)}: ${E(d.meaning)}</p>` : ""}<p class="wc-note">${E(d.name)} ${E(s.date)} · ${E(d.station.name)} · ${E(yearLabel(d))}</p><div class="wc-meaning"><p class="wc-badge ${cls}">${E(label)}</p><p class="wc-lead">${E(m.headline)}</p>${m.note ? `<p class="wc-note">${E(m.note)}</p>` : ""}<h3>여러 해에도 그랬을까?</h3><p class="wc-big">${h.years ? `${h.holds}/${h.years}년 맞음` : "판정된 해 없음"}</p><p class="wc-note">${h.from}~${h.to}년 중 판정할 수 있었던 ${h.years}개 해${h.near !== null && h.near !== undefined ? ` · 절기 ±7일 안에 실제로 온 해 ${h.near}년` : ""}${h.unavailable ? ` · 자료 부족 ${h.unavailable}개 해 제외` : ""}</p><ul class="wc-periods">${period(h.early, "1970년대")}${period(h.recent, "최근 10년")}</ul></div>`;
 }
+// 한국 시각 오늘(YYYY-MM-DD). 아직 오지 않은 절기 날짜는 '자료 없음' 줄 대신 '이후 볼 수 있어요'로 보여 준다.
+const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 function genericSeasonLines(d, compact) {
   const s = d.selected;
+  if (s && typeof s.date === "string" && s.date.slice(0, 10) > kstToday()) {
+    const md = `${Number(s.date.slice(5, 7))}월 ${Number(s.date.slice(8, 10))}일`;
+    return `<p class="wc-lead">${E(md)} 이후 볼 수 있어요.</p><p class="wc-note">아직 오지 않은 날이라 그날 기온은 비어 있어요. 아래 예년 비교만 먼저 보여 드려요.</p>`;
+  }
   const adj = compact ? `앞뒤 7일 평균 ${fmt(s.adjacent.mean)}` : `앞뒤 7일 ${sample(s.adjacent)}`;
   const before = compact ? `직전 7일 평균 ${fmt(s.before.mean)}` : `직전 7일 ${sample(s.before)}`;
   const after = compact ? `이후 7일 평균 ${fmt(s.after.mean)}` : `이후 7일 ${sample(s.after)}`;
@@ -260,7 +267,7 @@ function mainRecentHtml(d) {
     : Math.abs(d.diff) < 0.05 ? "어제 같은 시각과 기온이 같아요"
     : `어제 같은 시각보다 ${fmt(Math.abs(d.diff))} ${d.diff > 0 ? "높아요" : "낮아요"}`;
   const recent = d.recent7;
-  return `${place}<p class="wc-lead">${E(headline)}</p><p>오늘 ${fmt(d.value)} / 어제 ${fmt(d.previous)}</p>${recent.computed === false || !Number.isFinite(recent.mean) ? '<p>최근 7일 비교 자료가 없어요.</p>' : `<p>최근 7일 같은 시각 평균 ${fmt(recent.mean)} · 오늘과 ${sg(recent.diff)}</p>${recent.days < 7 ? '<p class="wc-note">일부 날짜 자료가 없어 있는 날만 비교했어요.</p>' : ''}`}${d.extras.map(x => `<p>${E(x.label)} 어제보다 ${sg(x.diff, x.unit)}</p>`).join("")}`;
+  return `${place}<p class="wc-lead">${E(headline)}</p><p>오늘 ${fmt(d.value)} / 어제 ${fmt(d.previous)}</p>${recent.computed === false || !Number.isFinite(recent.mean) ? '<p>최근 7일 비교 자료가 없어요.</p>' : `<p>최근 7일 같은 시각 평균 ${fmt(recent.mean)} · ${cmpWord(recent.diff)}</p>${recent.days < 7 ? '<p class="wc-note">일부 날짜 자료가 없어 있는 날만 비교했어요.</p>' : ''}`}${d.extras.map(x => `<p>${E(x.label)} 어제보다 ${sg(x.diff, x.unit)}</p>`).join("")}`;
 }
 function mainBattleHtml(d) {
   const partial = d.window && d.rows.some(r => r.samples > 0 && r.samples < d.window.expected);

@@ -42,7 +42,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
                 }`}
               >
                 <span className="text-[10px] font-semibold tabular-nums leading-none text-inal-textMuted">
-                  {idx === 0 ? '지금' : slot.timeLabel}
+                  {slot.timeLabel}
                 </span>
                 <span className="my-0.5 block">
                   <WeatherIcon condition={slot.conditionIcon} size="sm" label={slot.conditionText} />
@@ -85,7 +85,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               }`}
             >
               <span className="text-[11px] font-semibold tabular-nums text-inal-textMuted">
-                {idx === 0 ? '지금' : slot.dayLabel ? `${slot.dayLabel} ${slot.timeLabel}` : slot.timeLabel}
+                {slot.dayLabel ? `${slot.dayLabel} ${slot.timeLabel}` : slot.timeLabel}
               </span>
               {is3h && <span className="text-[9px] font-semibold text-sky-700">3시간 간격</span>}
               <div className="my-1.5">

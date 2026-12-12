@@ -11,9 +11,11 @@ import {
   useRtLifeQuery,
   useRtRecordsQuery,
   useRtSeasonsQuery,
+  useRtStoriesQuery,
 } from '../hooks/useWeatherQueries';
 import {
   mapApiNowToDomain,
+  mapApiStoriesToViewModels,
   formatTemp,
   formatRainfall,
   formatWindSpeed,
@@ -25,6 +27,8 @@ import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
 import { ErrorState } from '../components/common/ErrorState';
 import { ComparisonCard } from '../components/cards/ComparisonCard';
 import { RecordCard } from '../components/cards/RecordCard';
+import { RainRecordsCard, isRainStory } from '../components/cards/RainRecordsCard';
+import { StoryViewer } from '../components/story/StoryViewer';
 
 interface ComparePageProps {
   stationId: string;
@@ -34,12 +38,41 @@ interface ComparePageProps {
   onOpenDetail: (detail: BottomSheetDetailPayload) => void;
 }
 
+/** 백분위를 쉬운 말로 바꿔요 */
+const pctPhrase = (pct: number): string => {
+  const p = Math.round(pct);
+  if (p >= 90) return '이맘때로는 아주 따뜻한 편';
+  if (p >= 70) return '이맘때로는 따뜻한 편';
+  if (p > 30) return '이맘때로는 보통';
+  if (p > 10) return '이맘때로는 쌀쌀한 편';
+  return '이맘때로는 아주 쌀쌀한 편';
+};
+
+/** 겨울(11~3월)에는 '더울까?'를 '덜 추울까?'로, 여름(6~9월)에는 '추울까?'를 '덜 더울까?'로 바꿔요. */
+export const seasonalQuestion = (q: string, month = new Date().getMonth() + 1): string => {
+  const winter = month >= 11 || month <= 3;
+  const summer = month >= 6 && month <= 9;
+  if (winter) return q.replace(/평소보다 더울까\?/, '평소보다 덜 추울까?').replace(/이맘때보다 더울까\?/, '이맘때보다 덜 추울까?');
+  if (summer) return q.replace(/평소보다 추울까\?/, '평소보다 덜 더울까?');
+  return q;
+};
+
+/** 숫자 앞에 무엇인지 붙여요: 예보로만 만든 값은 '예보 기온', 실황이 섞이면 '실황+예보 기온'. */
+const valueLabel = (kind?: string, unit?: string): string => {
+  if (unit !== '℃') return '';
+  if (!kind) return '기온 ';
+  if (kind === '실황') return '관측 기온 ';
+  if (kind === '예보') return '예보 기온 ';
+  return '관측·예보 기온 ';
+};
+
 const COMPARE_CARD_LABELS = [
   '한눈에 보기',
   '과거 평균 비교',
   '연도별 비교',
   '지역별 비교',
   '생활 속 날씨',
+  '비 기록',
   '날씨 기록',
 ];
 
@@ -60,6 +93,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
   const lifeQuery = useRtLifeQuery(stationId, true);
   const recordsQuery = useRtRecordsQuery(stationId, true);
   const seasonsQuery = useRtSeasonsQuery(stationId, basis, true);
+  const storiesQuery = useRtStoriesQuery(stationId, true);
 
   const renderNationalOverviewCard = () => {
     if (regionsQuery.isLoading) return <LoadingSkeleton label="전국 8개 관측지점 현황을 불러오는 중입니다…" />;
@@ -102,15 +136,17 @@ export const ComparePage: React.FC<ComparePageProps> = ({
       <ComparisonCard
         badgeText="한눈에 보기"
         title={`지금 전국은 · ${maxTaName} 가장 따뜻 · ${minTaName} 가장 선선`}
-        summary="8개 지점 기온 · 평소 대비 편차 · 누르면 지역 전환"
+        summary="따뜻한 곳부터 8개 지점 · 누르면 그 지역으로 바뀌어요"
         provenance={{ kind: 'obs', sourceName: '기상청 초단기실황 · ASOS 8대 지점', referenceTime: refTime, note: '같은 실황 시각 기준. 지점을 누르면 해당 지역으로 전환됩니다.' }}
-        rows={rows.slice(0, 5).map((r) => ({
+        rows={[...rows]
+          .sort((a, b) => (isValidNumber(b.ta) ? b.ta! : -999) - (isValidNumber(a.ta) ? a.ta! : -999))
+          .map((r) => ({
           id: String(r.id),
-          title: `${r.name} (${r.id})`,
+          title: r.name,
           subtitle:
             r.summary ||
             (isValidNumber(r.mean)
-              ? `이맘때 평균 ${formatTemp(r.mean)}${isValidNumber(r.pct) ? ` · 백분위 ${Math.round(r.pct!)}%` : ''}`
+              ? `이맘때 평균 ${formatTemp(r.mean)}${isValidNumber(r.pct) ? ` · ${pctPhrase(r.pct!)}` : ''}`
               : `습도 ${r.hm ?? '-'}% · 풍속 ${formatWindSpeed(r.ws)}`),
           primaryText: formatTemp(r.ta),
           secondaryText: isValidNumber(r.diff) ? `평소 ${formatTemp(r.diff, true)}` : undefined,
@@ -124,7 +160,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
           subtitle: raw.note || '같은 실황 시각 기준 8개 지점 비교',
           provenance: { kind: 'obs', sourceName: '기상청 초단기실황 vs ASOS 정시 관측', referenceTime: refTime },
           tableRows: rows.map((r) => ({
-            label: `${r.name}(${r.id})`,
+            label: r.name,
             col1: formatTemp(r.ta),
             col2: `편차 ${formatTemp(r.diff, true)}`,
             highlight: String(r.id) === stationId,
@@ -152,17 +188,17 @@ export const ComparePage: React.FC<ComparePageProps> = ({
         provenance={{ kind: 'stats', sourceName: `ASOS 정시 관측 (${activeDist.periodLabel})`, referenceTime: `표본 ${activeDist.sampleCount ?? '-'}개` }}
         metrics={[
           { label: `${basisMeta.label} 평균`, valueText: formatTemp(activeDist.mean), subText: `지금 ${formatTemp(activeDist.diff, true)}`, isMissing: !isValidNumber(activeDist.mean), highlight: 'warm' },
-          { label: '보통 범위(10~90%)', valueText: isValidNumber(activeDist.p10) && isValidNumber(activeDist.p90) ? `${activeDist.p10}~${activeDist.p90}℃` : '자료 없음', isMissing: !isValidNumber(activeDist.p10) },
+          { label: '보통 범위', valueText: isValidNumber(activeDist.p10) && isValidNumber(activeDist.p90) ? `${activeDist.p10}~${activeDist.p90}℃` : '자료 없음', isMissing: !isValidNumber(activeDist.p10) },
           { label: '역대 순위', valueText: isValidNumber(activeDist.rank) ? `상위 ${activeDist.rank}위` : '자료 없음', isMissing: !isValidNumber(activeDist.rank) },
         ]}
         detail={{
           id: `compare-dist-${stationId}-${basis}`,
           categoryBadge: `${basisMeta.label} 분포`,
           title: `${station.name} 같은 시기·시각 분포에서 지금 위치`,
-          subtitle: `${activeDist.periodLabel} 정시 관측 분포와 보통 범위(10~90%) 비교`,
+          subtitle: `${activeDist.periodLabel} 정시 관측과 보통 범위 비교`,
           provenance: { kind: 'stats', sourceName: '기상청 ASOS 시간자료', referenceTime: activeDist.periodLabel },
           distribution: activeDist,
-          explanationBody: ['백분위와 순위는 유효 표본이 60개 이상일 때만 계산합니다.'],
+          explanationBody: ['따뜻한 정도와 순위는 비교할 기록이 60개 이상일 때만 계산해요.'],
         }}
         onOpenDetail={onOpenDetail}
       />
@@ -322,15 +358,39 @@ export const ComparePage: React.FC<ComparePageProps> = ({
           };
           return {
             id: item.id,
-            title: item.name || itemAny.q || '생활 날씨',
+            title: seasonalQuestion(item.name || itemAny.q || '생활 날씨'),
             subtitle: item.comment || itemAny.answer || itemAny.basis || '',
-            primaryText: item.level || itemAny.diffLevel?.phrase || itemAny.kind || '-',
+            primaryText: item.level || itemAny.diffLevel?.phrase || '-',
             secondaryText:
               item.valueText ||
-              (itemAny.value !== undefined && itemAny.value !== null ? `${itemAny.value}${itemAny.unit || ''}` : undefined),
+              (itemAny.value !== undefined && itemAny.value !== null
+                ? `${valueLabel(itemAny.kind, itemAny.unit)}${typeof itemAny.value === 'number' ? Math.round(itemAny.value * 10) / 10 : itemAny.value}${itemAny.unit || ''}`
+                : undefined),
           };
         })}
         onOpenDetail={onOpenDetail}
+      />
+    );
+  };
+
+  const rainStories = React.useMemo(
+    () => mapApiStoriesToViewModels(storiesQuery.data?.data, storiesQuery.data?.isDevFallback).filter(isRainStory),
+    [storiesQuery.data]
+  );
+  const [rainViewer, setRainViewer] = React.useState<number | null>(null);
+
+  const renderRainRecordsCard = () => {
+    if (storiesQuery.isLoading) return <LoadingSkeleton label="최근 30일 비 기록을 불러오는 중입니다…" />;
+    const days = storiesQuery.data?.data.rainCalendar?.days || [];
+    if (storiesQuery.isError && !days.length) return <ErrorState title="비 기록을 불러오지 못했어요" onRetry={() => storiesQuery.refetch()} />;
+    const r1 = recordsQuery.data?.data.rain1h;
+    return (
+      <RainRecordsCard
+        stationName={station.name}
+        days={days}
+        rain1h={r1 ? { value: r1.value, historicalMax: r1.historicalMax, date: r1.date } : null}
+        rainStories={rainStories}
+        onOpenStory={(i) => setRainViewer(i)}
       />
     );
   };
@@ -371,7 +431,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
       if (idx === 0 && p.recMax?.value !== undefined) {
         out.push({
           id: `rec-max-${d.date}`,
-          title: `이맘때 역대 최고기온 (${dAny.kind || d.date})`,
+          title: '이맘때 역대 최고기온',
           valueText: formatTemp(p.recMax.value),
           dateText: p.recMax.date || d.date,
           subNote: isValidNumber(dAny.max) ? `오늘 예보 최고 ${formatTemp(dAny.max)}` : undefined,
@@ -380,7 +440,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
       if (idx === 0 && p.recMin?.value !== undefined) {
         out.push({
           id: `rec-min-${d.date}`,
-          title: `이맘때 역대 최저기온 (${dAny.kind || d.date})`,
+          title: '이맘때 역대 최저기온',
           valueText: formatTemp(p.recMin.value),
           dateText: p.recMin.date || d.date,
           subNote: isValidNumber(dAny.min) ? `오늘 예보 최저 ${formatTemp(dAny.min)}` : undefined,
@@ -462,9 +522,12 @@ export const ComparePage: React.FC<ComparePageProps> = ({
         </div>
       </div>
 
-      <p className="px-1 text-[10px] leading-snug text-inal-textSoft" data-testid="basis-note">
-        '전체'는 일자료로 만드는 비교(연도별·지역별 비교, 예보 최고·최저와 극값 기록, 같은 월·일, 올해 누적, 계절 신호)에서는 일자료가 시작된 {DAILY_FROM_YEAR}년부터, 정시 관측 카드(한눈에 보기·과거 평균 비교의 기온·습도·강수·바람)에서는 시간자료가 시작된 1990년부터 봐요.
-      </p>
+      <details className="px-1 text-[10px] leading-snug text-inal-textSoft" data-testid="basis-note">
+        <summary className="cursor-pointer list-none font-bold text-inal-textMuted">ⓘ '전체'는 언제부터인가요?</summary>
+        <p className="mt-1">
+          일자료 {DAILY_FROM_YEAR}년~, 시간자료 1990년~. 연도별·지역별 비교, 최고·최저 기록, 같은 날짜, 계절 신호는 일자료로, 한눈에 보기와 과거 평균 비교는 시간자료로 봐요.
+        </p>
+      </details>
 
       <CardCarousel cardLabels={COMPARE_CARD_LABELS} ariaLabel="과거 및 지역 비교 카드 목록">
         {[
@@ -473,9 +536,19 @@ export const ComparePage: React.FC<ComparePageProps> = ({
           renderYearlyCompareCard(),
           renderRegionStatsCard(),
           renderLifeWeatherCard(),
+          renderRainRecordsCard(),
           renderRecordsAndSeasonsCard(),
         ]}
       </CardCarousel>
+      {rainViewer !== null && rainStories.length > 0 && (
+        <StoryViewer
+          stories={rainStories}
+          startIndex={rainViewer}
+          stationId={stationId}
+          stationName={station.name}
+          onClose={() => setRainViewer(null)}
+        />
+      )}
     </div>
   );
 };

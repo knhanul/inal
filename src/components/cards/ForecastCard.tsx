@@ -12,6 +12,7 @@ import { WeatherIcon } from '../common/WeatherIcon';
 import { DataSourceLabel } from '../common/DataSourceLabel';
 import { InfoTip, InfoTipAuto } from '../common/InfoTip';
 import { formatTemp, isValidNumber } from '../../api/mappers';
+import { UmbrellaGuide } from '../common/RainMeter';
 
 interface ForecastCardProps {
   title: string;
@@ -65,17 +66,24 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
               detail="구간에서 가장 추운 시각 기온으로 겉옷을, 가장 따뜻한 시각 기온으로 안에 입을 옷을 고른 참고용 가이드입니다. 강수·바람 안내는 예보값 기준입니다."
             />
           </div>
+          {hourlySlots && hourlySlots.length > 0 && <UmbrellaGuide slots={hourlySlots} />}
           <div className="grid grid-cols-2 gap-2">
             {outfitSegments.slice(0, 4).map((seg) => (
               <div key={seg.id} className="rounded-xl border border-inal-border/70 bg-inal-surfaceSubtle/60 p-2.5">
                 <div className="flex items-center justify-between text-[11px] font-bold text-inal-text">
                   <span>{seg.label}</span>
-                  <span className="tabular-nums text-inal-accent">
+                  <span className="tabular-nums text-inal-textMuted">
                     {isValidNumber(seg.minTa) && isValidNumber(seg.maxTa) ? `${seg.minTa}~${seg.maxTa}℃` : ''}
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] font-medium text-inal-text">겉: {seg.outer}</p>
-                <p className="text-[10px] text-inal-textMuted">안: {seg.inner}</p>
+                {seg.inner && seg.inner !== seg.outer ? (
+                  <>
+                    <p className="mt-1 text-[11px] font-medium text-inal-text">겉: {seg.outer}</p>
+                    <p className="text-[10px] text-inal-textMuted">안: {seg.inner}</p>
+                  </>
+                ) : (
+                  <p className="mt-1 text-[11px] font-medium text-inal-text">{seg.outer}</p>
+                )}
                 {seg.note && <p className="mt-0.5 text-[10px] font-semibold text-sky-700">{seg.note}</p>}
               </div>
             ))}
@@ -108,7 +116,7 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
                 <div className="flex items-center gap-2 text-right tabular-nums">
                   <span className="text-sky-700 font-semibold">{day.minTempText}</span>
                   <span className="text-inal-textSoft">/</span>
-                  <span className="text-inal-accent font-bold">{day.maxTempText}</span>
+                  <span className="text-rose-600 font-bold">{day.maxTempText}</span>
                   {isValidNumber(diffFromNormal) && (
                     <span className="hidden min-[360px]:inline rounded bg-white px-1.5 py-0.5 text-[10px] text-inal-textMuted">
                       평년 {formatTemp(diffFromNormal, true)}

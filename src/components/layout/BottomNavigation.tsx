@@ -5,6 +5,8 @@ import type { MainTabId } from '../../types/viewmodel';
 interface BottomNavigationProps {
   activeTab: MainTabId;
   onSelectTab: (tab: MainTabId) => void;
+  /** 새 소식 점을 찍을 탭 */
+  dotTabs?: MainTabId[];
 }
 
 const NAV_ITEMS: Array<{
@@ -18,7 +20,7 @@ const NAV_ITEMS: Array<{
   { id: 'story', label: '이야기', icon: BookOpen },
 ];
 
-export const BottomNavigation: React.FC<BottomNavigationProps> = ({ activeTab, onSelectTab }) => {
+export const BottomNavigation: React.FC<BottomNavigationProps> = ({ activeTab, onSelectTab, dotTabs = [] }) => {
   return (
     <nav
       aria-label="주요 화면 내비게이션"
@@ -44,7 +46,12 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({ activeTab, o
               {isActive && (
                 <span aria-hidden="true" className="absolute top-1 h-1 w-6 rounded-full bg-inal-accent" />
               )}
-              <Icon className={`h-5 w-5 ${isActive ? 'stroke-[2.4px]' : 'stroke-[1.8px]'}`} />
+              <span className="relative">
+                <Icon className={`h-5 w-5 ${isActive ? 'stroke-[2.4px]' : 'stroke-[1.8px]'}`} />
+                {dotTabs.includes(item.id) && (
+                  <i className="absolute -right-1.5 -top-0.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-inal-surface" aria-label="새 이야기 있음" />
+                )}
+              </span>
               <span className="text-[11px] leading-none">{item.label}</span>
             </button>
           );

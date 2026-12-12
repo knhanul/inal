@@ -9,7 +9,7 @@ interface WeatherMetricProps {
 export const WeatherMetric: React.FC<WeatherMetricProps> = ({ metric, compact = false }) => {
   const highlightColor =
     metric.highlight === 'warm'
-      ? 'text-inal-accent'
+      ? 'text-rose-600'
       : metric.highlight === 'cool'
       ? 'text-inal-rain'
       : 'text-inal-text';

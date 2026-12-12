@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import type { BasisId } from '../types/api';
 import type { BottomSheetDetailPayload, HourlyTimelineSlotViewModel } from '../types/viewmodel';
 import {
@@ -39,15 +39,12 @@ interface ForecastPageProps {
   onOpenDetail: (detail: BottomSheetDetailPayload) => void;
 }
 
-type ForecastSubMode = 'hourly' | 'daily';
-
 export const ForecastPage: React.FC<ForecastPageProps> = ({ stationId, onOpenDetail }) => {
-  const [subMode, setSubMode] = useState<ForecastSubMode>('hourly');
   const station = getStationById(stationId);
 
   const forecastQuery = useRtForecastQuery(stationId, true);
-  const windQuery = useRtForecastWindQuery(stationId, subMode === 'hourly');
-  const nowQuery = useRtNowQuery(stationId, subMode === 'daily');
+  const windQuery = useRtForecastWindQuery(stationId, true);
+  const nowQuery = useRtNowQuery(stationId, true);
 
   const fcstRaw = forecastQuery.data?.data;
   const releases = fcstRaw?.releases;
@@ -117,7 +114,7 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({ stationId, onOpenDet
       <ForecastCard
         key="card-12h"
         title={`${station.name} 앞으로 12시간 예보`}
-        subtitle="두 줄로 펼쳐 옆으로 밀지 않아도 12시간을 다 봅니다."
+        subtitle="앞으로 12시간의 기온·하늘·비를 한 번에 봐요."
         provenance={{ kind: 'fcst', sourceName: '초단기·단기예보', referenceTime: ultraBase || vilageBase || '' }}
         hourlySlots={slots12h}
         timelineVariant="grid"
@@ -245,42 +242,15 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({ stationId, onOpenDet
     ];
   };
 
+  // 시간별·일별을 나누던 위쪽 전환 버튼을 없애고 한 줄로 이어 보이게 한다.
   return (
     <div className="space-y-3">
-      <div role="tablist" aria-label="예보 보기 방식 선택" className="grid grid-cols-2 gap-1.5 rounded-2xl border border-inal-border bg-inal-surface p-1 shadow-sm">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subMode === 'hourly'}
-          onClick={() => setSubMode('hourly')}
-          className={`touch-target rounded-xl text-xs font-bold transition ${
-            subMode === 'hourly' ? 'bg-inal-accent text-white shadow-sm' : 'text-inal-textMuted hover:text-inal-text'
-          }`}
-        >
-          시간별 예보 (12h · 72h · 바람)
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subMode === 'daily'}
-          onClick={() => setSubMode('daily')}
-          className={`touch-target rounded-xl text-xs font-bold transition ${
-            subMode === 'daily' ? 'bg-inal-accent text-white shadow-sm' : 'text-inal-textMuted hover:text-inal-text'
-          }`}
-        >
-          일별 예보 (10일 · 예년 비교)
-        </button>
-      </div>
-
-      {subMode === 'hourly' ? (
-        <CardCarousel key="carousel-hourly" cardLabels={['12시간 예보', '72시간 예보', '바람 예보']} ariaLabel="시간별 예보 카드 목록">
-          {renderHourlyCards()}
-        </CardCarousel>
-      ) : (
-        <CardCarousel key="carousel-daily" cardLabels={['1~5일 예보', '6~10일 중기예보', '예년과 비교']} ariaLabel="일별 예보 카드 목록">
-          {renderDailyCards()}
-        </CardCarousel>
-      )}
+      <CardCarousel
+        cardLabels={['12시간', '72시간', '바람', '1~5일', '6~10일', '예년과 비교']}
+        ariaLabel="예보 카드 목록"
+      >
+        {[...renderHourlyCards(), ...renderDailyCards()]}
+      </CardCarousel>
     </div>
   );
 };

@@ -12,6 +12,9 @@ import { TodayPage } from './pages/TodayPage';
 import { ForecastPage } from './pages/ForecastPage';
 import { ComparePage } from './pages/ComparePage';
 import { StoryPage } from './pages/StoryPage';
+import { useRtStoriesQuery } from './hooks/useWeatherQueries';
+import { mapApiStoriesToViewModels } from './api/mappers';
+import { hasUnseenStories, useStoryProgress } from './lib/storyProgress';
 
 const VALID_TABS: MainTabId[] = ['today', 'forecast', 'compare', 'story'];
 
@@ -29,6 +32,10 @@ export const App: React.FC = () => {
   const [isRegionOpen, setIsRegionOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [activeDetail, setActiveDetail] = useState<BottomSheetDetailPayload | null>(null);
+  // 새 이야기 표시: 본 적 없는 이야기(내용 해시 기준)가 있으면 하단 '이야기' 탭에 점
+  const storiesQuery = useRtStoriesQuery(settings.stationId, true);
+  const progress = useStoryProgress();
+  const hasNewStory = hasUnseenStories(mapApiStoriesToViewModels(storiesQuery.data?.data), progress);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -84,9 +91,16 @@ export const App: React.FC = () => {
           onOpenSettings={() => setIsSettingsOpen(true)}
         />
       }
-      bottomNav={<BottomNavigation activeTab={activeTab} onSelectTab={handleSelectTab} />}
+      bottomNav={<BottomNavigation activeTab={activeTab} onSelectTab={handleSelectTab} dotTabs={hasNewStory ? ['story'] : []} />}
     >
-      {activeTab === 'today' && <TodayPage stationId={settings.stationId} basis={settings.basis} onOpenDetail={setActiveDetail} />}
+      {activeTab === 'today' && (
+        <TodayPage
+          stationId={settings.stationId}
+          basis={settings.basis}
+          onOpenDetail={setActiveDetail}
+          onGoStoryTab={() => handleSelectTab('story')}
+        />
+      )}
       {activeTab === 'forecast' && <ForecastPage stationId={settings.stationId} basis={settings.basis} onOpenDetail={setActiveDetail} />}
       {activeTab === 'compare' && (
         <ComparePage

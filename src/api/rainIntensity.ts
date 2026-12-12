@@ -215,3 +215,25 @@ export function summarizeRainSlots(
   else parts.push(peak.rain!.intensityText || '');
   return { text: parts.filter(Boolean).join(' · '), peakLevel: peak.rain!.level };
 }
+
+/**
+ * 우산 가이드: 기상청 강도 단계에 서비스가 붙인 한 줄(참고용).
+ * 강도 기준은 기상청 것이고 문장은 서비스 표현이므로 화면에 '참고용'을 함께 보인다.
+ */
+export function umbrellaGuide(level: RainLevel, isSnow: boolean): string | null {
+  if (level <= 0) return null;
+  if (isSnow) return level >= 2 ? '눈이 많이 와요. 미끄럼과 빙판길을 조심하세요' : '눈이 조금 와요. 길이 미끄러울 수 있어요';
+  if (level === 1) return '작은 우산이면 충분해요';
+  if (level === 2) return '우산을 써도 바지 밑단이 젖을 수 있어요';
+  if (level === 3) return '우산이 버거울 만큼 내려요. 물웅덩이를 피하세요';
+  return '외출을 줄이고 낮은 곳 침수에 주의하세요';
+}
+
+/** 여러 칸 중 가장 센 비(눈)로 우산 가이드를 고른다. */
+export function umbrellaGuideForSlots(slots: Array<{ rain?: RainInfo | null }>): string | null {
+  let peak: RainInfo | null = null;
+  for (const s of slots) {
+    if (s.rain && s.rain.level > 0 && (!peak || s.rain.level > peak.level || (peak.isSnow && !s.rain.isSnow))) peak = s.rain;
+  }
+  return peak ? umbrellaGuide(peak.level, peak.isSnow) : null;
+}

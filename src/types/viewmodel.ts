@@ -54,6 +54,14 @@ export interface HeroCardViewModel {
   temperatureText: string;
   isTempMissing: boolean;
   conditionLabel: string;
+  /** 하늘 상태를 예보에서 빌려 왔을 때 '하늘은 10시 예보' */
+  conditionNote?: string;
+  /** 지금 기온 숫자(보통 범위 막대용) */
+  temperature: number | null;
+  /** 관측 시각의 때: 새벽·아침·한낮·오후·저녁 */
+  partOfDay: string;
+  /** 관측 시각(0~23) */
+  observedHour: number | null;
   anomalyHeadline: string;
   anomalySubline: string;
   todayHighText: string;
@@ -74,6 +82,27 @@ export interface StoryCardViewModel {
   tags: string[];
   provenance: DataProvenance;
   detail: BottomSheetDetailPayload;
+  /** 이야기 종류(도감 칸). 예: 'R02', 'now-anomaly', 'ytd-rain' */
+  ruleId?: string;
+  /** 같은 내용인지 가리는 해시(새 이야기 표시) */
+  materialHash?: string;
+  /** 분포 그래프 재료(퀴즈·넘겨 보기 그림). 서버 후보 값 그대로 */
+  dist?: StoryDistChart;
+}
+
+export interface StoryDistChart {
+  unit: string;
+  label: string;
+  value: number | null;
+  mean: number | null;
+  p10: number | null;
+  p90: number | null;
+  min: number | null;
+  minDate: string | null;
+  max: number | null;
+  maxDate: string | null;
+  samples: number | null;
+  range: string | null;
 }
 
 export interface HourlyTimelineSlotViewModel {

@@ -32,7 +32,7 @@ export default {
         ],
       },
       boxShadow: {
-        card: '0 8px 24px -6px rgba(34, 32, 29, 0.06), 0 2px 6px -1px rgba(34, 32, 29, 0.04)',
+        card: '0 8px 24px -6px rgba(0, 80, 224, 0.06), 0 2px 6px -1px rgba(0, 80, 224, 0.04)',
         sheet: '0 -10px 32px rgba(24, 22, 19, 0.14)',
       },
       borderRadius: {

@@ -65,7 +65,7 @@ export const DetailBottomSheet: React.FC<DetailBottomSheetProps> = ({ detail, on
               <div className="flex items-center justify-between text-xs font-semibold text-inal-text">
                 <span>같은 시기·시각 분포 ({dist.periodLabel})</span>
                 {isValidNumber(dist.percentile) && (
-                  <span className="text-inal-accent tabular-nums">백분위 {dist.percentile}%</span>
+                  <span className="text-inal-accent tabular-nums">100번 중 {Math.round(Number(dist.percentile))}번보다 따뜻</span>
                 )}
               </div>
               <div className="mt-3 relative h-3 w-full rounded-full bg-inal-border overflow-hidden">

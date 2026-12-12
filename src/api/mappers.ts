@@ -7,6 +7,7 @@ import type {
   ApiBasisStat,
   ApiCompareField,
   ApiReleaseInfo,
+  ApiRtForecastHourItem,
 } from '../types/api';
 import type {
   CurrentWeatherDomain,
@@ -19,7 +20,7 @@ import type {
   HourlyTimelineSlotViewModel,
   DailyForecastItemViewModel,
 } from '../types/viewmodel';
-import { describeRain } from './rainIntensity';
+import { describeRain, summarizeRainSlots, umbrellaGuideForSlots } from './rainIntensity';
 
 export const MISSING_TEXT = '자료 없음';
 
@@ -79,7 +80,48 @@ export function resolveConditionLabel(
   if (hasPty && sky) return `${sky} · ${pty}`;
   if (hasPty) return pty;
   if (sky) return sky;
-  return '하늘 상태 미수집';
+  return '';
+}
+
+/** 웹(rt-home.js)과 같은 때 이름 */
+export function partOfDayOf(hour: number | null): string {
+  if (hour === null || !Number.isFinite(hour)) return '';
+  return hour < 6 ? '새벽' : hour < 11 ? '아침' : hour < 14 ? '한낮' : hour < 18 ? '오후' : '저녁';
+}
+
+/** 웹(rt-home.js mood)과 같은 문장: 차이 1℃ 미만이면 '평소와 비슷한', 아니면 '평소보다 N℃ 따뜻한/쌀쌀한' */
+export function moodOf(diff: number | null | undefined): string | null {
+  if (!isValidNumber(diff)) return null;
+  const a = Math.abs(Math.round(diff * 10) / 10);
+  if (a < 1) return '평소와 비슷한';
+  return `평소보다 ${a}℃ ${diff > 0 ? '따뜻한' : '쌀쌀한'}`;
+}
+
+/** 실황에 하늘 상태가 없을 때 가장 가까운 예보 칸의 하늘을 빌려 온다(웹 rt-weather-art.js와 같은 규칙). */
+export function borrowForecastSky(
+  hours: ApiRtForecastHourItem[] | undefined
+): { label: string; note: string; pty: string | null; sky: string | null; hour: number } | null {
+  if (!Array.isArray(hours)) return null;
+  for (const h of hours) {
+    const pty = h.ptyName || (typeof h.pty === 'string' ? h.pty : null);
+    const sky = h.skyName || (typeof h.sky === 'string' ? h.sky : null);
+    const hasPty = !!pty && pty !== '없음' && pty !== '0';
+    if (!sky && !hasPty) continue;
+    const hour = typeof h.hour === 'number' ? h.hour : Number(h.time?.slice(11, 13) || 0);
+    return { label: hasPty ? pty! : sky!, note: `하늘은 ${hour}시 예보`, pty: hasPty ? pty : null, sky, hour };
+  }
+  return null;
+}
+
+/** 오늘 남은 시간의 비·눈 요약과 우산 가이드(지금 날씨 카드 맨 아래 한 줄). */
+export function summarizeTodayRain(raw: ApiRtForecastResponse | undefined): { text: string; guide: string | null; wet: boolean } | null {
+  if (!raw?.hours || raw.hours.length === 0) return null;
+  const day = raw.hours[0]?.time?.slice(0, 10);
+  const slots = mapForecastHoursToTimeline({ ...raw, hours: raw.hours.filter((h) => h.time?.slice(0, 10) === day) }, 48);
+  if (slots.length === 0) return null;
+  const sum = summarizeRainSlots(slots);
+  if (!sum) return { text: '오늘은 비 소식이 없어요', guide: '우산은 두고 가도 돼요', wet: false };
+  return { text: `오늘 ${sum.text}`, guide: umbrellaGuideForSlots(slots), wet: true };
 }
 
 export function extractReleaseTime(rel: ApiReleaseInfo | undefined, fallback = ''): string {
@@ -246,19 +288,30 @@ export function mapApiNowToDomain(raw: ApiRtNowResponse, isDevFallback = false):
   };
 }
 
-export function mapDomainToHeroViewModel(domain: CurrentWeatherDomain, basis: BasisId): HeroCardViewModel {
+export function mapDomainToHeroViewModel(
+  domain: CurrentWeatherDomain,
+  basis: BasisId,
+  forecastHours?: ApiRtForecastHourItem[]
+): HeroCardViewModel {
   const dist = domain.distributions[basis] || domain.distributions.all;
-  const conditionLabel = resolveConditionLabel(domain.precipTypeText, domain.skyText);
-
-  let anomalyHeadline = '과거 같은 시각 평균과 비교 중';
-  if (isValidNumber(dist.diff)) {
-    const absDiff = Math.abs(Math.round(dist.diff * 10) / 10);
-    if (absDiff < 0.5) anomalyHeadline = '이맘때 평소와 비슷한 기온이에요';
-    else if (dist.diff > 0) anomalyHeadline = `평소 이 시각보다 ${absDiff}℃ 따뜻한 편이에요`;
-    else anomalyHeadline = `평소 이 시각보다 ${absDiff}℃ 선선한 편이에요`;
-  } else {
-    anomalyHeadline = '이 시각 비교 데이터 없음';
+  let conditionLabel = resolveConditionLabel(domain.precipTypeText, domain.skyText);
+  let conditionNote: string | undefined;
+  const obsHourRaw = Number(String(domain.observedAt || '').slice(11, 13));
+  const observedHour = String(domain.observedAt || '').length >= 13 && Number.isFinite(obsHourRaw) ? obsHourRaw : null;
+  let theme = domain.conditionTheme;
+  if (!conditionLabel) {
+    const borrowed = borrowForecastSky(forecastHours);
+    if (borrowed) {
+      conditionLabel = borrowed.label;
+      conditionNote = borrowed.note;
+      theme = resolveConditionTheme(borrowed.pty, borrowed.sky, observedHour ?? borrowed.hour);
+    }
   }
+  const partOfDay = partOfDayOf(observedHour);
+
+  // 웹과 같은 문장: '평소보다 1.2℃ 따뜻한 아침'
+  const mood = moodOf(dist.diff);
+  const anomalyHeadline = mood ? `${mood} ${partOfDay || '때'}` : '이 시각 비교 자료를 모으는 중이에요';
 
   const anomalySubline =
     dist.summary ||
@@ -279,8 +332,12 @@ export function mapDomainToHeroViewModel(domain: CurrentWeatherDomain, basis: Ba
   return {
     stationId: domain.stationId,
     stationName: domain.stationName,
-    theme: domain.conditionTheme,
+    theme,
     temperatureText: formatTemp(domain.temperature),
+    temperature: isValidNumber(domain.temperature) ? domain.temperature : null,
+    conditionNote,
+    partOfDay,
+    observedHour,
     isTempMissing: !isValidNumber(domain.temperature),
     conditionLabel,
     anomalyHeadline,
@@ -347,7 +404,7 @@ export function mapDomainToHeroViewModel(domain: CurrentWeatherDomain, basis: Ba
       explanationTitle: '어떻게 계산했나요?',
       explanationBody: [
         '같은 월일 ±7일(15일 창), 같은 정시 관측값을 기준으로 해마다 평균을 먼저 낸 뒤 해끼리 같은 무게로 평균합니다.',
-        '보통 범위(10~90% 백분위)를 벗어나면 평소보다 뚜렷하게 따뜻하거나 쌀쌀한 날로 안내합니다.',
+        '같은 시기 기록을 줄 세웠을 때 가운데 80%를 보통 범위로 보고, 이 범위를 벗어나면 평소보다 뚜렷하게 따뜻하거나 쌀쌀한 날로 안내합니다.',
       ],
       cautionNote:
         domain.provenance.note ||
@@ -396,8 +453,34 @@ export function mapApiStoriesToViewModels(
     }
     const highlightValue = typeof stAny.value === 'string' ? stAny.value : undefined;
 
+    const ruleId = typeof stAny.ruleId === 'string' ? stAny.ruleId : undefined;
+    const materialHash = typeof stAny.materialHash === 'string' ? stAny.materialHash : undefined;
+    const ch = stAny.chart as Record<string, unknown> | null | undefined;
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
+    const dist =
+      ch && ch.type === 'dist' && num(ch.mean) !== null
+        ? {
+            unit: str(ch.unit) || '',
+            label: str(ch.label) || '',
+            value: num(ch.value),
+            mean: num(ch.mean),
+            p10: num(ch.p10),
+            p90: num(ch.p90),
+            min: num(ch.min),
+            minDate: str(ch.minDate),
+            max: num(ch.max),
+            maxDate: str(ch.maxDate),
+            samples: num(ch.N),
+            range: str(ch.range),
+          }
+        : undefined;
+
     return {
       id,
+      ruleId,
+      materialHash,
+      dist,
       badgeText,
       kind,
       title,

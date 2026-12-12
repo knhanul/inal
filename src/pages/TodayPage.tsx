@@ -1,5 +1,5 @@
 import { WeatherContextPanel } from '../components/cards/WeatherContextPanel';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { BasisId } from '../types/api';
 import type { BottomSheetDetailPayload } from '../types/viewmodel';
 import {
@@ -9,6 +9,7 @@ import {
   useRtStoriesQuery,
   useRtSimilarQuery,
   usePrefetchAdjacentCards,
+  useStatsDateWeatherQuery,
 } from '../hooks/useWeatherQueries';
 import {
   mapApiNowToDomain,
@@ -22,7 +23,12 @@ import {
   formatRainfall,
   formatWindSpeed,
   isValidNumber,
+  summarizeTodayRain,
 } from '../api/mappers';
+import { getStationById } from '../api/endpoints';
+import { StoryViewer } from '../components/story/StoryViewer';
+import { TodayLineCard } from '../components/story/StoryExtras';
+import { markStoriesSeen, myDateToday, useStoryProgress, hasUnseenStories } from '../lib/storyProgress';
 import { CardCarousel } from '../components/common/CardCarousel';
 import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
 import { ErrorState } from '../components/common/ErrorState';
@@ -37,6 +43,8 @@ interface TodayPageProps {
   stationId: string;
   basis: BasisId;
   onOpenDetail: (detail: BottomSheetDetailPayload) => void;
+  /** 이야기 탭으로 가기(넘겨 보기 마지막 장) */
+  onGoStoryTab?: () => void;
 }
 
 const TODAY_CARD_LABELS = [
@@ -47,8 +55,12 @@ const TODAY_CARD_LABELS = [
   '닮은 과거 날',
 ];
 
-export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDetail }) => {
+export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDetail, onGoStoryTab }) => {
   const [selectedStoryIdx, setSelectedStoryIdx] = useState(0);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const station = getStationById(stationId);
+  const progress = useStoryProgress();
+  const myDate = myDateToday(progress);
   const { prefetchTodayAdjacent } = usePrefetchAdjacentCards(stationId);
 
   const nowQuery = useRtNowQuery(stationId, true);
@@ -56,6 +68,26 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
   const storiesQuery = useRtStoriesQuery(stationId, true);
   const forecastQuery = useRtForecastQuery(stationId, true);
   const similarQuery = useRtSimilarQuery(stationId, true);
+  // 내 날짜가 오늘이면 그 날짜의 최근 10년 날씨(비 온 해 세기)
+  const myDateQuery = useStatsDateWeatherQuery(stationId, myDate?.month ?? 1, myDate?.day ?? 1, !!myDate, 'recent10');
+  const stories = useMemo(
+    () => mapApiStoriesToViewModels(storiesQuery.data?.data, storiesQuery.data?.isDevFallback),
+    [storiesQuery.data]
+  );
+  const myDateLine = useMemo(() => {
+    if (!myDate) return null;
+    const hist = myDateQuery.data?.data?.historical || [];
+    const valid = hist.filter((h) => isValidNumber(h.rnDay));
+    const last = myDate.label.charCodeAt(myDate.label.length - 1);
+    const hasBatchim = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0;
+    const isIt = `오늘은 ${myDate.label}${hasBatchim ? '이에요' : '예요'}.`;
+    if (valid.length === 0) return isIt;
+    const wet = valid.filter((h) => (h.rnDay as number) >= 0.1).length;
+    return `${isIt} 지난 ${valid.length}년 중 ${wet}번 비가 왔어요.`;
+  }, [myDate, myDateQuery.data]);
+  const openViewer = (idx: number) => {
+    setViewerIndex(idx);
+  };
 
   const renderHeroSlide = () => {
     if (nowQuery.isLoading) return <LoadingSkeleton label="현재 실황과 과거 분포를 불러오는 중입니다…" />;
@@ -69,8 +101,15 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
       );
     }
     const domain = mapApiNowToDomain(nowQuery.data.data, nowQuery.data.isDevFallback);
-    const heroVm = mapDomainToHeroViewModel(domain, basis);
-    return <><WeatherHeroCard vm={heroVm} onOpenDetail={onOpenDetail} /><WeatherContextPanel stationId={stationId} mode="today" /></>;
+    const heroVm = mapDomainToHeroViewModel(domain, basis, forecastQuery.data?.data?.hours);
+    const rainToday = summarizeTodayRain(forecastQuery.data?.data);
+    return (
+      <>
+        <WeatherHeroCard vm={heroVm} onOpenDetail={onOpenDetail} rainToday={rainToday} />
+        <TodayLineCard stories={stories} onOpen={openViewer} myDateLine={myDateLine} />
+        <WeatherContextPanel stationId={stationId} mode="today" />
+      </>
+    );
   };
 
   const renderStorySlide = () => {
@@ -78,7 +117,6 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
     if (storiesQuery.isError) {
       return <ErrorState title="오늘의 날씨 이야기를 불러오지 못했어요" onRetry={() => storiesQuery.refetch()} />;
     }
-    const stories = mapApiStoriesToViewModels(storiesQuery.data?.data, storiesQuery.data?.isDevFallback);
     if (stories.length === 0) {
       return <EmptyState title="오늘 선별된 날씨 이야기가 없습니다" description="이례성 기준을 충족하는 기상 변화가 집계되면 자동으로 이야기가 생성됩니다." />;
     }
@@ -89,18 +127,29 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
       <StoryCard story={activeStory} indexLabel={`자동 선별 ${safeIdx + 1}/${stories.length}`} onOpenDetail={onOpenDetail}>
         {stories.length > 1 && (
           <div className="space-y-1.5" data-no-carousel-swipe="true">
-            <span className="text-[11px] font-semibold text-inal-textMuted">오늘의 다른 이야기 골라 보기</span>
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-inal-textMuted">오늘의 다른 이야기 골라 보기</span>
+              <button type="button" onClick={() => openViewer(safeIdx)} className="text-[11px] font-bold text-inal-accent">
+                한 장씩 넘겨 보기 ›
+              </button>
+            </div>
             <div className="grid grid-cols-2 gap-1.5">
               {stories.map((st, idx) => (
                 <button
                   key={st.id}
                   type="button"
-                  onClick={() => setSelectedStoryIdx(idx)}
+                  onClick={() => {
+                    setSelectedStoryIdx(idx);
+                    markStoriesSeen([st]);
+                  }}
                   className={`rounded-xl border px-2.5 py-2 text-left text-[11px] transition ${
                     idx === safeIdx ? 'border-inal-accent bg-inal-accentSoft/70 font-bold text-inal-text' : 'border-inal-border bg-inal-surfaceSubtle/50 text-inal-textMuted'
                   }`}
                 >
-                  <span className="block truncate">{idx + 1}. {st.badgeText}</span>
+                  <span className="flex items-center gap-1">
+                    {hasUnseenStories([st], progress) && <i className="h-1.5 w-1.5 shrink-0 rounded-full bg-inal-accent" aria-label="새 이야기" />}
+                    <span className="line-clamp-2">{st.title}</span>
+                  </span>
                 </button>
               ))}
             </div>
@@ -226,7 +275,7 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
             return {
               date: t.date,
               similarityPercent: simPct,
-              weatherSummary: `시간별 기온차 평균(RMSE) ${Math.round(rmse * 10) / 10}℃`,
+              weatherSummary: `시간마다 기온이 평균 ${Math.round(rmse * 10) / 10}℃ 정도 차이`,
               taMin: validTa.length > 0 ? Math.min(...validTa) : null,
               taMax: validTa.length > 0 ? Math.max(...validTa) : null,
               taDiff: rmse,
@@ -283,6 +332,16 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
           renderSimilarPastSlide(),
         ]}
       </CardCarousel>
+      {viewerIndex !== null && stories.length > 0 && (
+        <StoryViewer
+          stories={stories}
+          startIndex={viewerIndex}
+          stationId={stationId}
+          stationName={station.name}
+          onClose={() => setViewerIndex(null)}
+          onMore={onGoStoryTab}
+        />
+      )}
     </div>
   );
 };

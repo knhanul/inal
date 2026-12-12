@@ -388,6 +388,10 @@ export interface ApiRtStoriesResponse {
   basis?: string;
   totalCandidates?: number;
   stories: ApiRtStoryItem[];
+  rainCalendar?: {
+    days: Array<{ date: string; state: 'wet' | 'dry' | 'missing' | 'pending'; mm: number | null }>;
+    note?: string;
+  };
 }
 
 export interface ApiRtSeasonEvent {
