@@ -83,6 +83,15 @@ export function resolveConditionLabel(
   return '';
 }
 
+/** '2026-12-12 10:00', '10:00 실황', '10시' 같은 글에서 시(0~23)를 꺼내요. 못 찾으면 지금 한국 시각. */
+export function hourFromLabel(label: string | null | undefined): number {
+  const t = String(label || '');
+  const m = t.match(/\d{4}-\d{2}-\d{2}[ T](\d{2}):/) || t.match(/(?:^|\D)(\d{1,2}):\d{2}/) || t.match(/(\d{1,2})\s*시/);
+  const h = m ? Number(m[1]) : NaN;
+  if (Number.isFinite(h) && h >= 0 && h <= 23) return h;
+  return new Date(Date.now() + 9 * 3600000).getUTCHours();
+}
+
 /** 웹(rt-home.js)과 같은 때 이름 */
 export function partOfDayOf(hour: number | null): string {
   if (hour === null || !Number.isFinite(hour)) return '';
@@ -296,8 +305,7 @@ export function mapDomainToHeroViewModel(
   const dist = domain.distributions[basis] || domain.distributions.all;
   let conditionLabel = resolveConditionLabel(domain.precipTypeText, domain.skyText);
   let conditionNote: string | undefined;
-  const obsHourRaw = Number(String(domain.observedAt || '').slice(11, 13));
-  const observedHour = String(domain.observedAt || '').length >= 13 && Number.isFinite(obsHourRaw) ? obsHourRaw : null;
+  const observedHour = hourFromLabel(domain.observedAt);
   let theme = domain.conditionTheme;
   if (!conditionLabel) {
     const borrowed = borrowForecastSky(forecastHours);

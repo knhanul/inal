@@ -16,7 +16,7 @@ export const WeatherMetric: React.FC<WeatherMetricProps> = ({ metric, compact = 
 
   return (
     <div
-      className={`flex flex-col justify-between rounded-xl bg-inal-surfaceSubtle/75 ${
+      className={`flex flex-col justify-start rounded-xl bg-inal-surfaceSubtle/75 ${
         compact ? 'px-2.5 py-2' : 'px-3 py-2.5'
       }`}
     >

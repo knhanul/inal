@@ -38,6 +38,8 @@ body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
+  /* clip 은 hidden 과 달리 스크롤 상자를 만들지 않아 헤더·칩 줄의 sticky 기준이 화면 그대로 남는다 */
+  overflow-x: clip;
   word-break: keep-all;
   overflow-wrap: break-word;
 }
@@ -119,4 +121,13 @@ button.it-btn:focus-visible {
 }
 .it-pop[hidden] {
   display: none;
+}
+
+/* 옆으로 넘기는 카드 묶음: 카드 안 가로 스크롤이 끝에 닿아도 카드가 넘어가지 않게 */
+.card-track .overflow-x-auto,
+.card-track [data-no-carousel-swipe] {
+  overscroll-behavior-x: contain;
+}
+.card-track > * {
+  scroll-snap-stop: always;
 }
