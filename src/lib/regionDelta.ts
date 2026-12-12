@@ -28,7 +28,14 @@ export function regionRowDelta(
 }
 
 export function regionDeltaText(d: { base: string; value: unknown; legacy: unknown | null }, unit: string, legacyLabel = '1990년대'): string {
-  const v = d.value == null ? '-' : `${d.value}${unit}`;
-  return `${d.base} 대비 ${v}${d.legacy != null ? ` (${legacyLabel} 대비 ${d.legacy}${unit})` : ''}`;
+  const v = signedDelta(d.value, unit);
+  return `${d.base} 대비 ${v}${d.legacy != null ? ` (${legacyLabel} 대비 ${signedDelta(d.legacy, unit)})` : ''}`;
+}
+
+/** 변화량 한 칸: 부호와 단위를 붙인다(1.9 → '+1.9℃'). 값이 없으면 '-'. */
+export function signedDelta(value: unknown, unit: string): string {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  if (!Number.isFinite(n)) return '-';
+  return `${n > 0 ? '+' : ''}${n}${unit}`;
 }
 

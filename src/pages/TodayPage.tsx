@@ -24,6 +24,7 @@ import {
   formatWindSpeed,
   isValidNumber,
   summarizeTodayRain,
+  formatDiffVsAvg,
 } from '../api/mappers';
 import { getStationById } from '../api/endpoints';
 import { StoryViewer } from '../components/story/StoryViewer';
@@ -232,9 +233,9 @@ export const TodayPage: React.FC<TodayPageProps> = ({ stationId, basis, onOpenDe
         summary={`지금 ${formatTemp(domain.temperature)} · 세 기준 기간 평균과 비교`}
         provenance={{ kind: 'stats', sourceName: '초단기실황 vs ASOS 정시 관측', referenceTime: domain.observedAt, note: '같은 월일 ±7일·같은 정시 평균. 결측은 0으로 넣지 않습니다.' }}
         rows={[
-          { id: 'basis-all', title: '1990년 이후 평균 (1990~2025)', subtitle: `보통 범위 ${formatTemp(dAll.p10)} ~ ${formatTemp(dAll.p90)}`, primaryText: `평균 ${formatTemp(dAll.mean)}`, secondaryText: `지금 ${formatTemp(dAll.diff, true)}`, badgeText: basis === 'all' ? '선택 기준' : undefined },
-          { id: 'basis-r10', title: '최근 10년 평균 (2016~2025)', subtitle: `보통 범위 ${formatTemp(d10.p10)} ~ ${formatTemp(d10.p90)}`, primaryText: `평균 ${formatTemp(d10.mean)}`, secondaryText: `지금 ${formatTemp(d10.diff, true)}`, badgeText: basis === 'r10' ? '선택 기준' : undefined },
-          { id: 'basis-r5', title: '최근 5년 평균 (2021~2025)', subtitle: `보통 범위 ${formatTemp(d5.p10)} ~ ${formatTemp(d5.p90)}`, primaryText: `평균 ${formatTemp(d5.mean)}`, secondaryText: `지금 ${formatTemp(d5.diff, true)}`, badgeText: basis === 'r5' ? '선택 기준' : undefined },
+          { id: 'basis-all', title: '1990년 이후 평균 (1990~2025)', subtitle: `보통 범위 ${formatTemp(dAll.p10)} ~ ${formatTemp(dAll.p90)}`, primaryText: `평균 ${formatTemp(dAll.mean)}`, secondaryText: formatDiffVsAvg(dAll.diff), badgeText: basis === 'all' ? '선택 기준' : undefined },
+          { id: 'basis-r10', title: '최근 10년 평균 (2016~2025)', subtitle: `보통 범위 ${formatTemp(d10.p10)} ~ ${formatTemp(d10.p90)}`, primaryText: `평균 ${formatTemp(d10.mean)}`, secondaryText: formatDiffVsAvg(d10.diff), badgeText: basis === 'r10' ? '선택 기준' : undefined },
+          { id: 'basis-r5', title: '최근 5년 평균 (2021~2025)', subtitle: `보통 범위 ${formatTemp(d5.p10)} ~ ${formatTemp(d5.p90)}`, primaryText: `평균 ${formatTemp(d5.mean)}`, secondaryText: formatDiffVsAvg(d5.diff), badgeText: basis === 'r5' ? '선택 기준' : undefined },
         ]}
         detail={{
           id: `today-baseline-${stationId}`,

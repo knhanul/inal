@@ -76,8 +76,8 @@ export const UmbrellaGuide: React.FC<{ slots: Array<{ rain?: RainInfo }> }> = ({
       <Umbrella size={14} aria-hidden="true" className={`mt-px shrink-0 ${text ? 'text-sky-700' : 'text-inal-textSoft'}`} />
       <p className="text-[11px] font-medium leading-snug text-inal-text">
         <span className="font-bold">우산 </span>
-        {text || '이 시간 동안은 우산이 필요 없어요'}
-        <span className="ml-1 rounded bg-white px-1 py-px text-[9px] font-semibold text-inal-textSoft">참고용</span>
+        {text || '이 시간 동안은 우산이 필요 없어요'}{' '}
+        <span className="ml-0.5 rounded bg-white px-1 py-px text-[9px] font-semibold text-inal-textSoft">참고용</span>
       </p>
     </div>
   );

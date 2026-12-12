@@ -5,7 +5,7 @@ import type { DistributionBand } from '../../types/domain';
 import { WeatherIcon } from '../common/WeatherIcon';
 import { WeatherMetric } from '../common/WeatherMetric';
 import { DataSourceLabel } from '../common/DataSourceLabel';
-import { formatTemp, isValidNumber } from '../../api/mappers';
+import { MISSING_TEXT, formatTemp, isValidNumber } from '../../api/mappers';
 
 interface WeatherHeroCardProps {
   vm: HeroCardViewModel;
@@ -104,7 +104,8 @@ export const WeatherHeroCard: React.FC<WeatherHeroCardProps> = ({ vm, onOpenDeta
         >
           {vm.temperatureText}
         </span>
-        <WeatherIcon condition={vm.theme} size="xl" label={vm.conditionLabel || undefined} />
+        {/* 자료가 없을 때 해 아이콘이 떠서 '맑음'으로 읽히지 않게 아이콘을 빼 둔다 */}
+        {!vm.isTempMissing && <WeatherIcon condition={vm.theme} size="xl" label={vm.conditionLabel || undefined} />}
       </div>
 
       <button
@@ -114,11 +115,15 @@ export const WeatherHeroCard: React.FC<WeatherHeroCardProps> = ({ vm, onOpenDeta
       >
         {vm.anomalyHeadline}
       </button>
-      <p className="mt-1 text-xs font-medium text-inal-textMuted tabular-nums">
-        오늘 최저 <strong className="font-bold text-sky-700">{vm.todayLowText}</strong>
-        <span aria-hidden="true" className="mx-1.5 text-inal-border">/</span>
-        최고 <strong className="font-bold text-rose-600">{vm.todayHighText}</strong>
-      </p>
+      {vm.todayLowText === MISSING_TEXT && vm.todayHighText === MISSING_TEXT ? (
+        <p className="mt-1 text-xs font-medium text-inal-textMuted">오늘 최저·최고 기온 자료가 아직 없어요.</p>
+      ) : (
+        <p className="mt-1 text-xs font-medium text-inal-textMuted tabular-nums">
+          오늘 최저 <strong className="font-bold text-sky-700">{vm.todayLowText}</strong>
+          <span aria-hidden="true" className="mx-1.5 text-inal-border">/</span>
+          최고 <strong className="font-bold text-rose-600">{vm.todayHighText}</strong>
+        </p>
+      )}
 
       {isValidNumber(vm.temperature) && <NormalRangeBar dist={dist} value={vm.temperature} />}
 

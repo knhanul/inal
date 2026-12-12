@@ -127,13 +127,14 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ stories, startIndex = 
         }}
       >
         <div className="flex gap-1 px-3" aria-hidden="true">
-          {Array.from({ length: total }).map((_, i) => (
+          {/* 막대는 이야기 수만큼(마지막 '더 보기' 장은 막대 없이 모두 채움) — 위 'n/전체' 숫자와 칸 수를 맞춘다 */}
+          {Array.from({ length: stories.length }).map((_, i) => (
             <span key={i} className={`h-1 flex-1 rounded-full ${i <= idx ? 'bg-white' : 'bg-white/35'}`} />
           ))}
         </div>
         <div className="mt-3 flex items-center justify-between px-4">
           <span className="text-[13px] font-semibold text-white/90">
-            {stationName} · 오늘의 이야기 {Math.min(idx + 1, stories.length)}/{stories.length}
+            {stationName} · {idx >= stories.length ? '이야기 더 보기' : `오늘의 이야기 ${idx + 1}/${stories.length}`}
           </span>
           <button type="button" onClick={onClose} aria-label="닫기" className="touch-target inline-flex items-center justify-center rounded-full">
             <X className="h-6 w-6" />

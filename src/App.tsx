@@ -13,7 +13,8 @@ import { ForecastPage } from './pages/ForecastPage';
 import { ComparePage } from './pages/ComparePage';
 import { StoryPage } from './pages/StoryPage';
 import { useRtStoriesQuery } from './hooks/useWeatherQueries';
-import { useArea } from './hooks/useStations';
+import { useArea, useStations } from './hooks/useStations';
+import { getStationById, resolveViewableStation, stationsVersion } from './api/endpoints';
 import { InstallBanner } from './components/common/InstallBanner';
 import { GeoStationPrompt } from './components/common/GeoStationPrompt';
 import { mapApiStoriesToViewModels } from './api/mappers';
@@ -40,6 +41,10 @@ export const App: React.FC = () => {
   const area = useArea(settings.stationId);
   const storiesQuery = useRtStoriesQuery(area.hubId, true);
   const progress = useStoryProgress();
+  // 공유 링크 등으로 서버에서 꺼 둔 지점이 열리면 그 권역 대표 지점으로 바꿔 보여 주고 한 줄로 알린다.
+  const stations = useStations();
+  const stationsVer = stationsVersion(); // 목록 배열은 그대로 두고 내용만 바뀌므로 판 번호로 다시 확인
+  const [stationNotice, setStationNotice] = useState<string | null>(null);
   const hasNewStory = hasUnseenStories(mapApiStoriesToViewModels(storiesQuery.data?.data), progress);
 
   useEffect(() => {
@@ -85,6 +90,26 @@ export const App: React.FC = () => {
     [selectStation]
   );
 
+  useEffect(() => {
+    const r = resolveViewableStation(settings.stationId);
+    if (r && r.id === settings.stationId) return;
+    const nextId = r?.id || stations[0]?.id;
+    if (!nextId || nextId === settings.stationId) return;
+    const nextName = getStationById(nextId).name;
+    setStationNotice(
+      r?.offName
+        ? `${r.offName} 관측소는 지금 볼 수 없어 가까운 ${nextName} 자료로 보여 드려요.`
+        : `요청한 관측소를 찾지 못해 ${nextName} 자료로 보여 드려요.`
+    );
+    handleSelectStation(nextId, settings.stationSource);
+  }, [stations, stationsVer, settings.stationId, settings.stationSource, handleSelectStation]);
+
+  useEffect(() => {
+    if (!stationNotice) return;
+    const t = window.setTimeout(() => setStationNotice(null), 8000);
+    return () => window.clearTimeout(t);
+  }, [stationNotice]);
+
   return (
     <AppShell
       header={
@@ -99,6 +124,11 @@ export const App: React.FC = () => {
       }
       bottomNav={<BottomNavigation activeTab={activeTab} onSelectTab={handleSelectTab} dotTabs={hasNewStory ? ['story'] : []} />}
     >
+      {stationNotice && (
+        <p role="status" className="mb-2 rounded-2xl border border-inal-border bg-inal-surface px-3.5 py-2.5 text-[12px] leading-relaxed text-inal-text shadow-sm">
+          {stationNotice}
+        </p>
+      )}
       {activeTab === 'today' && (
         <GeoStationPrompt stationId={settings.stationId} stationSource={settings.stationSource} onSelect={handleSelectStation} />
       )}

@@ -48,8 +48,40 @@ export function subscribeStations(fn: () => void) {
     stationListeners.delete(fn);
   };
 }
+/** 서버(또는 지난번 저장한 서버 목록)에서 지점 목록을 받았는지. 기본 8곳만 있을 때는 false */
+let stationsLoaded = false;
+export const stationsAreLoaded = () => stationsLoaded;
+/** 서버에서 꺼 둔 지점 → 그 권역 대표 지점(공유 링크로 꺼 둔 지점이 열렸을 때 대신 보여 줄 곳) */
+const OFF_STATIONS = new Map<string, { name: string; hubId: string }>();
+function rememberOffStations(rows: ServerStation[]) {
+  OFF_STATIONS.clear();
+  for (const r of rows) {
+    if (!r || r.enabled === undefined || Boolean(Number(r.enabled))) continue;
+    const id = String(r.station_id);
+    const lat = Number(r.latitude), lon = Number(r.longitude);
+    const hubId =
+      r.hub_station_id != null && r.hub_station_id !== ''
+        ? String(r.hub_station_id)
+        : Number.isFinite(lat) && Number.isFinite(lon)
+          ? nearestHubId(lat, lon)
+          : FALLBACK_STATIONS[0].id;
+    OFF_STATIONS.set(id, { name: r.station_name || id, hubId });
+  }
+}
+/**
+ * 지금 볼 수 있는 지점이면 그대로, 서버에서 꺼 둔 지점이면 그 권역 대표 지점, 모르는 번호면 null.
+ * 목록을 아직 못 받았으면(기본 8곳뿐) 판단하지 않고 그대로 돌려준다.
+ */
+export function resolveViewableStation(stationId: string): { id: string; offName?: string } | null {
+  if (ASOS_STATIONS.some((s) => s.id === stationId)) return { id: stationId };
+  if (!stationsLoaded) return { id: stationId };
+  const off = OFF_STATIONS.get(stationId);
+  if (off && ASOS_STATIONS.some((s) => s.id === off.hubId)) return { id: off.hubId, offName: off.name };
+  return null;
+}
 function setStations(list: StationInfo[]) {
   if (!list.length) return;
+  stationsLoaded = true;
   ASOS_STATIONS.splice(0, ASOS_STATIONS.length, ...list);
   stationsVer++;
   stationListeners.forEach((fn) => fn());
@@ -92,7 +124,11 @@ export function toStationInfo(rows: ServerStation[]): StationInfo[] {
 }
 try {
   const cached = typeof localStorage !== 'undefined' ? localStorage.getItem(STATIONS_CACHE_KEY) : null;
-  if (cached) setStations(toStationInfo(JSON.parse(cached)));
+  if (cached) {
+    const rows = JSON.parse(cached) as ServerStation[];
+    rememberOffStations(rows);
+    setStations(toStationInfo(rows));
+  }
 } catch {
   /* 저장된 목록이 깨졌으면 기본 8곳 */
 }
@@ -105,6 +141,7 @@ export async function refreshStations(): Promise<void> {
     const rows = Array.isArray(body) ? body : body.data || [];
     const list = toStationInfo(rows);
     if (!list.length) return;
+    rememberOffStations(rows);
     setStations(list);
     try {
       localStorage.setItem(STATIONS_CACHE_KEY, JSON.stringify(rows));

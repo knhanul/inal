@@ -813,6 +813,11 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId: selectedStation
     let recRange = '';
     const extra: Array<{ id: string; title: string; subtitle: string; primaryText: string }> = [];
     const seenExtra = new Set<string>();
+    // 최고·최저 모두 '오늘을 가운데 둔 ±7일' 한 창에서만 고른다(비교 탭 '날씨 기록'과 같은 기준).
+    // 예전에는 앞으로 며칠의 창을 모두 훑어 최고는 12.12, 최저는 12.20 기준처럼 기준일이 서로 달랐다.
+    const todayKst = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    const hasPeriods = (d: unknown) => Array.isArray((d as { periods?: unknown[] }).periods);
+    const anchor = recDays.find((d) => d.date === todayKst && hasPeriods(d)) || recDays.find((d) => hasPeriods(d));
     recDays.forEach((d, idx) => {
       const dAny = d as unknown as {
         kind?: string;
@@ -835,11 +840,12 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId: selectedStation
         });
         return;
       }
+      if (d !== anchor) return;
       const p = dAny.periods?.find((x) => x.id === 'all') || dAny.periods?.[0];
       if (!p) return;
       if (p.range && !recRange) recRange = p.range; // 최고·최저 기록은 일자료 기준 — 서버가 준 기간(예: 1970~2025)을 그대로 쓴다
       // 어느 날짜를 기준으로 본 ±7일 창인지 남긴다(같은 값이 다른 창에서 또 나올 수 있어서).
-      const basis = d.date ? `${mdOf(d.date)} 기준 ±7일` : '±7일 창';
+      const basis = d.date ? `${mdOf(d.date)}${d.date === todayKst ? '(오늘)' : ''} 앞뒤 7일` : '앞뒤 7일';
       const vMax = p.recMax?.value;
       const vMin = p.recMin?.value;
       if (isValidNumber(vMax) && (hot === null || vMax > hot.value)) {

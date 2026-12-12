@@ -19,10 +19,12 @@ type InstallState = {
   mode: 'prompt' | 'ios' | 'none';
   dismissed: boolean;
   installed: boolean;
+  /** 첫 화면의 위치 안내가 떠 있는 동안에는 설치 안내를 잠시 숨긴다(한 화면에 안내 두 개가 겹치지 않게). */
+  held: boolean;
 };
 
 let deferred: BeforeInstallPromptEvent | null = null;
-let state: InstallState = { mode: 'none', dismissed: false, installed: false };
+let state: InstallState = { mode: 'none', dismissed: false, installed: false, held: false };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -61,7 +63,7 @@ function set(next: Partial<InstallState>) {
 export function initInstallPrompt(): void {
   if (typeof window === 'undefined') return;
   const installed = isStandalone();
-  state = { mode: !installed && isIosSafari() ? 'ios' : 'none', dismissed: readDismissed(), installed };
+  state = { mode: !installed && isIosSafari() ? 'ios' : 'none', dismissed: readDismissed(), installed, held: false };
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault(); // 브라우저 기본 띠 대신 우리 버튼으로
     deferred = e as BeforeInstallPromptEvent;
@@ -91,6 +93,16 @@ export function dismissInstallPrompt(): void {
     /* 저장 못 해도 이번 화면에서는 닫음 */
   }
   set({ dismissed: true });
+}
+
+/** 다른 안내가 떠 있는 동안 설치 안내를 숨기거나 다시 보이게 한다. */
+export function holdInstallPrompt(on: boolean): void {
+  if (state.held !== on) set({ held: on });
+}
+
+/** 하단 설치 안내 띠가 지금 화면에 보이는지(본문 아래 여백 계산에도 쓴다). */
+export function isInstallBannerVisible(s: InstallState): boolean {
+  return !s.installed && !s.dismissed && !s.held && s.mode !== 'none';
 }
 
 export function useInstallPrompt(): InstallState {

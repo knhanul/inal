@@ -284,7 +284,8 @@ test("inal today renders core values/time only, not even hidden evidence DOM", a
   const { root, dom, requests } = setup(() => mobileToday);
   const stop = mountWeatherContext(root, { mode: "today", station: "201", showEvidence: false });
   await ready(root); noEvidence(root);
-  assert.match(root.textContent, /서울 · 2026-11-08 08:00 KST/);
+  assert.match(root.textContent, /서울 · 11월 8일 08:00 기준/);
+  assert.doesNotMatch(root.textContent, /KST/);
   assert.match(root.textContent, /오늘 4.4℃ \/ 어제 0.9℃/);
   assert.match(root.textContent, /최근 7일 같은 시각 평균 7.0℃ · 오늘이 2.6℃ 낮아요/);
   assert.match(root.textContent, /3.5℃ 높아요/);

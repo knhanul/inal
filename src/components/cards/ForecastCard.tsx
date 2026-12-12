@@ -73,7 +73,7 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
                 <div className="flex items-center justify-between text-[11px] font-bold text-inal-text">
                   <span>{seg.label}</span>
                   <span className="tabular-nums text-inal-textMuted">
-                    {isValidNumber(seg.minTa) && isValidNumber(seg.maxTa) ? `${seg.minTa}~${seg.maxTa}℃` : ''}
+                    {isValidNumber(seg.minTa) && isValidNumber(seg.maxTa) ? (seg.minTa === seg.maxTa ? `${seg.minTa}℃` : `${seg.minTa}~${seg.maxTa}℃`) : ''}
                   </span>
                 </div>
                 {seg.inner && seg.inner !== seg.outer ? (
@@ -119,7 +119,7 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
                   <span className="text-rose-600 font-bold">{day.maxTempText}</span>
                   {isValidNumber(diffFromNormal) && (
                     <span className="hidden min-[360px]:inline rounded bg-white px-1.5 py-0.5 text-[10px] text-inal-textMuted">
-                      평년 {formatTemp(diffFromNormal, true)}
+                      예년 {formatTemp(diffFromNormal, true)}
                     </span>
                   )}
                 </div>
@@ -129,7 +129,15 @@ export const ForecastCard: React.FC<ForecastCardProps> = ({
         </div>
       )}
 
-
+      {detail && onOpenDetail && (
+        <button
+          type="button"
+          onClick={() => onOpenDetail(detail)}
+          className="mt-3 inline-flex h-9 items-center justify-center self-start rounded-full border border-inal-border bg-inal-surfaceSubtle/60 px-3.5 text-xs font-bold text-inal-text active:scale-95"
+        >
+          자세히 보기
+        </button>
+      )}
     </article>
   );
 };

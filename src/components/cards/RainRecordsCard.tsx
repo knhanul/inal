@@ -66,19 +66,32 @@ export const RainRecordsCard: React.FC<RainRecordsCardProps> = ({ stationName, d
 
       {closed.length > 0 && (
         <>
-          <div className="mt-3 grid grid-cols-10 gap-1" role="img" aria-label={`최근 30일 비 달력, 비 온 날 ${wet.length}일`}>
-            {days.map((d) => (
-              <span
-                key={d.date}
-                title={`${md(d.date)} ${d.state === 'wet' ? `${d.mm}mm` : d.state === 'dry' ? '비 없음' : d.state === 'missing' ? '자료 없음' : '오늘(집계 전)'}`}
-                className={`aspect-square rounded-md ${dotClass(d)}`}
-              />
-            ))}
+          {days.length > 0 && (
+            <p className="mt-3 text-[10px] text-inal-textMuted">
+              {md(days[0].date)} ~ {md(days[days.length - 1].date)}
+            </p>
+          )}
+          <div className="mt-1 grid grid-cols-10 gap-1" role="img" aria-label={`최근 30일 비 달력, 비 온 날 ${wet.length}일`}>
+            {days.map((d, i) => {
+              const day = Number(d.date.slice(8, 10));
+              const showMonth = i === 0 || day === 1;
+              const dark = d.state === 'wet' && (d.mm ?? 0) >= 10;
+              return (
+                <span
+                  key={d.date}
+                  title={`${md(d.date)} ${d.state === 'wet' ? `${d.mm}mm` : d.state === 'dry' ? '비 없음' : d.state === 'missing' ? '자료 없음' : '오늘(집계 전)'}`}
+                  className={`flex aspect-square items-center justify-center rounded-md text-[9px] font-medium leading-none ${dotClass(d)} ${dark ? 'text-white' : 'text-inal-textMuted'}`}
+                >
+                  {showMonth ? `${Number(d.date.slice(5, 7))}/${day}` : day}
+                </span>
+              );
+            })}
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-inal-textMuted">
+            <span className="font-bold">하루 강수량</span>
             <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-[#A9C9FB]" />3mm 미만</span>
-            <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-[#4F8DF5]" />3~10</span>
-            <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-[#1F5FD6]" />10~30</span>
+            <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-[#4F8DF5]" />3~10mm</span>
+            <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-[#1F5FD6]" />10~30mm</span>
             <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-[#0B3F9E]" />30mm 이상</span>
           </div>
 
@@ -131,7 +144,7 @@ export const RainRecordsCard: React.FC<RainRecordsCardProps> = ({ stationName, d
           </ul>
         </div>
       )}
-      <p className="mt-3 text-[10px] text-inal-textSoft">기상청 지상관측 일강수량 기준 · 0.1mm 이상 온 날을 비 온 날로 세요 · 오늘은 집계 전</p>
+      <p className="mt-3 text-[10px] text-inal-textSoft">기상청 지상관측 일강수량 기준 · 0.1mm 이상 온 날을 비 온 날로 세요 · 색은 하루 동안 내린 양이라 예보의 '시간당' 강도와는 달라요 · 오늘은 집계 전</p>
     </article>
   );
 };

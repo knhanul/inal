@@ -157,11 +157,11 @@ export const DEX_KINDS: Array<{ id: string; name: string; hint: string }> = [
   { id: 'T03', name: '기온 급변', hint: '3시간 사이 기온이 크게 바뀐 날' },
   { id: 'H01', name: '건조·눅눅', hint: '습도가 평소와 다른 날' },
   { id: 'W01', name: '센 바람', hint: '바람이 평소보다 센 날' },
-  { id: 'R03', name: '지금 내리는 비', hint: '비가 오는 시간' },
+  { id: 'R04', name: '지금 내리는 비', hint: '비가 오는 시간' }, // 서버 R04 = 지금(1시간) 강수
   { id: 'L01', name: '출퇴근길 비', hint: '출퇴근 시간대 비 예보' },
   { id: 'R02', name: '연속 비', hint: '비 오는 날이 이어질 때' },
   { id: 'R01', name: '마른 날 이어짐', hint: '비 없는 날이 이어질 때' },
-  { id: 'R04', name: '한 주 많은 비', hint: '최근 7일 비가 많을 때' },
+  { id: 'R03', name: '한 주 많은 비', hint: '최근 7일 비가 많을 때' }, // 서버 R03 = 최근 7일 강수량 합
   { id: 'S01', name: '눈 쌓인 날', hint: '눈이 새로 쌓인 날' },
   { id: 'N01', name: '더운 밤', hint: '밤에도 기온이 높을 때' },
   { id: 'C01', name: '하늘 바뀜', hint: '하늘 상태가 바뀌는 날' },

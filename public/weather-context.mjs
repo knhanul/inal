@@ -8,6 +8,19 @@ const fmt = (v, u = "℃") => (Number.isFinite(v) ? `${v.toFixed(1)}${u}` : "자
 const cmpWord = (v) => !Number.isFinite(v) ? "비교 자료 없음" : Math.abs(v) < 0.5 ? "오늘이 비슷해요" : `오늘이 ${Math.abs(Math.round(v * 10) / 10)}℃ ${v > 0 ? "높아요" : "낮아요"}`;
 const sg = (v, u = "℃") =>
   Number.isFinite(v) ? `${v > 0 ? "+" : ""}${v.toFixed(1)}${u}` : "비교 불가";
+// 어제와의 차이를 말로: '11%p 낮아요', '0.4℃ 높아요', 아주 작으면 '비슷해요'
+const diffWord = (v, u = "℃") => {
+  if (!Number.isFinite(v)) return "비교 자료 없음";
+  const a = Math.abs(v);
+  if (a < (u === "℃" ? 0.05 : 0.5)) return "비슷해요";
+  const n = u === "℃" || u === "m/s" || u === "mm" ? a.toFixed(1) : String(Math.round(a));
+  return `${n}${u} ${v > 0 ? "높아요" : "낮아요"}`;
+};
+// 'YYYY-MM-DD HH:MM(:SS)' → 'M월 D일 HH:MM 기준'
+const basisTime = (t) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2})/.exec(String(t || ""));
+  return m ? `${+m[2]}월 ${+m[3]}일 ${m[4]} 기준` : "";
+};
 const todayKst = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 const terms = [
   "초복",
@@ -49,7 +62,7 @@ function style() {
   const s = document.createElement("style");
   s.id = "wc-style";
   s.textContent = `
-.wc{color:#1f2937;background:#fff;border:1px solid #dce6ec;border-radius:18px;padding:16px;margin:12px 0;min-width:0;line-height:1.6;font-size:14px;overflow-wrap:anywhere}.wc h2{margin:0 0 6px;font-size:19px;line-height:1.4}.wc h3{font-size:16px;margin:12px 0 4px}.wc p{margin:6px 0}.wc small,.wc .wc-note{color:#536477;font-size:12px}.wc .wc-lead{font-size:18px;font-weight:700;color:#164e63}.wc details{margin-top:10px}.wc summary{cursor:pointer;font-weight:600;min-height:36px}.wc .wc-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:10px 0}.wc label{display:flex;flex-direction:column;font-size:12px;gap:4px;min-width:0}.wc input,.wc select,.wc button{font:inherit;color:inherit;border:1px solid #c4d3dd;border-radius:9px;background:#fff;padding:9px;min-height:42px;max-width:100%;box-sizing:border-box}.wc input[type=date]{width:155px}.wc button{cursor:pointer;background:#eff7fb;font-weight:600}.wc button[type=submit]{background:#164e63;color:#fff}.wc fieldset{border:0;padding:0;margin:8px 0}.wc legend{font-weight:600;font-size:13px}.wc .wc-criteria{display:flex;flex-wrap:wrap;gap:8px}.wc .wc-check{flex-direction:row;align-items:center;border:1px solid #dce6ec;border-radius:12px;padding:3px 8px;min-height:40px}.wc input[type=checkbox]{min-height:20px;width:18px;height:18px;accent-color:#164e63}.wc .wc-result{border-top:1px solid #e2e8f0;padding-top:8px}.wc .wc-row{padding:10px 0;border-bottom:1px solid #edf2f7}.wc .wc-row strong{display:block;color:#164e63}.wc table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}.wc th,.wc td{padding:7px 3px;text-align:left;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.wc .wc-scroll{max-height:340px;overflow:auto}.wc svg{width:100%;height:auto;display:block}.wc .wc-error{color:#9f1239}.wc a{color:#075985;text-decoration:underline}.wc [hidden]{display:none!important}.wc .wc-sub{margin:0 0 4px;color:#0f766e;font-weight:600;font-size:13px}.wc .wc-meaning{border:1px solid #d5e7ee;background:#f6fbfd;border-radius:14px;padding:12px;margin:10px 0}.wc .wc-badge{display:inline-block;margin:0;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700}.wc .wc-ok{background:#dcfce7;color:#166534}.wc .wc-no{background:#fee2e2;color:#991b1b}.wc .wc-wait{background:#e5e7eb;color:#374151}.wc .wc-big{font-size:20px;font-weight:800;color:#0f3d4f;margin:2px 0;line-height:1.3}.wc .wc-periods{margin:6px 0 0;padding-left:18px}.wc .wc-generic{font-size:12.5px;color:#475569;border-top:1px dashed #dce6ec;margin-top:10px;padding-top:6px}.wc .wc-generic h4{margin:4px 0;font-size:13px;color:#334155}.wc .wc-generic p{margin:3px 0}@media(min-width:700px){.wc{padding:20px}.wc .wc-result-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.wc .wc-big{font-size:22px}}
+.wc{color:#1f2937;background:#fff;border:1px solid #dce6ec;border-radius:18px;padding:16px;margin:12px 0;min-width:0;line-height:1.6;font-size:14px;overflow-wrap:anywhere}.wc h2{margin:0 0 6px;font-size:19px;line-height:1.4}.wc h3{font-size:16px;margin:12px 0 4px}.wc p{margin:6px 0}.wc small,.wc .wc-note{color:#536477;font-size:12px}.wc .wc-lead{font-size:18px;font-weight:700;color:#164e63}.wc details{margin-top:10px}.wc summary{cursor:pointer;font-weight:600;min-height:36px}.wc .wc-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:10px 0}.wc label{display:flex;flex-direction:column;font-size:12px;gap:4px;min-width:0}.wc input,.wc select,.wc button{font:inherit;color:inherit;border:1px solid #c4d3dd;border-radius:9px;background:#fff;padding:9px;min-height:42px;max-width:100%;box-sizing:border-box}.wc input[type=date]{width:155px}.wc button{cursor:pointer;background:#eff7fb;font-weight:600}.wc button[type=submit]{background:#164e63;color:#fff}.wc fieldset{border:0;padding:0;margin:8px 0}.wc legend{font-weight:600;font-size:13px}.wc .wc-criteria{display:flex;flex-wrap:wrap;gap:8px}.wc .wc-check{flex-direction:row;align-items:center;border:1px solid #dce6ec;border-radius:12px;padding:3px 8px;min-height:40px}.wc input[type=checkbox]{min-height:20px;width:18px;height:18px;accent-color:#164e63}.wc .wc-result{border-top:1px solid #e2e8f0;padding-top:8px}.wc .wc-row{padding:10px 0;border-bottom:1px solid #edf2f7}.wc .wc-row strong{display:block;color:#164e63}.wc table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}.wc th,.wc td{padding:7px 3px;text-align:left;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.wc .wc-scroll{max-height:340px;overflow:auto}.wc svg{width:100%;height:auto;display:block}.wc .wc-error{color:#9f1239}.wc a{color:#075985;text-decoration:underline}.wc [hidden]{display:none!important}.wc .wc-sub{margin:0 0 4px;color:#0f766e;font-weight:600;font-size:13px}.wc .wc-meaning{border:1px solid #d5e7ee;background:#f6fbfd;border-radius:14px;padding:12px;margin:10px 0}.wc .wc-badge{display:inline-block;margin:0;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700}.wc .wc-ok{background:#dcfce7;color:#166534}.wc .wc-no{background:#fee2e2;color:#991b1b}.wc .wc-wait{background:#e5e7eb;color:#374151}.wc .wc-big{font-size:20px;font-weight:800;color:#0f3d4f;margin:2px 0;line-height:1.3}.wc .wc-periods{margin:6px 0 0;padding-left:18px}.wc .wc-generic{font-size:12.5px;color:#475569;border-top:1px dashed #dce6ec;margin-top:10px;padding-top:6px}.wc .wc-generic h4{margin:4px 0;font-size:13px;color:#334155}.wc .wc-generic p{margin:3px 0}.wc.wc-app{font-family:inherit;color:var(--inal-text,#0d1b3d);border-color:var(--inal-border,#e0e8f4);border-radius:16px;font-size:13px;line-height:1.55;box-shadow:0 1px 2px rgba(13,27,61,.04)}.wc.wc-app h2{font-size:16px;font-weight:700;color:var(--inal-text,#0d1b3d)}.wc.wc-app h3{font-size:14px;font-weight:700}.wc.wc-app .wc-lead{font-size:16px;color:var(--inal-text,#0d1b3d)}.wc.wc-app .wc-note,.wc.wc-app small{color:var(--inal-text-muted,#5e7090);font-size:11.5px}.wc.wc-app .wc-row strong{color:var(--inal-accent,#026ef8)}.wc.wc-app button[type=submit]{background:var(--inal-accent,#026ef8)}.wc.wc-app input[type=checkbox]{accent-color:var(--inal-accent,#026ef8)}@media(min-width:700px){.wc{padding:20px}.wc .wc-result-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.wc .wc-big{font-size:22px}}
 `;
   document.head.append(s);
 }
@@ -261,13 +274,14 @@ function seasonHtml(d) {
 function mainRecentHtml(d) {
   const time = d.basis?.time || d.latestTemperatureTime ||
     (d.today && Number.isInteger(d.hour) ? `${d.today} ${String(d.hour).padStart(2, "0")}:00` : "");
-  const place = `<p>${E(d.station.name)}${time ? ` · ${E(time.replace(/(\d{2}:\d{2}):\d{2}$/, "$1"))} KST` : ""}</p>`;
+  const when = basisTime(time);
+  const place = `<p class="wc-note">${E(d.station.name)}${when ? ` · ${E(when)}` : ""}</p>`;
   if (!d.available) return `${place}<p class="wc-lead">오늘 비교할 날씨 자료가 아직 없어요.</p>`;
   const headline = d.diff === null ? "어제 같은 시각과 비교할 자료가 없어요"
     : Math.abs(d.diff) < 0.05 ? "어제 같은 시각과 기온이 같아요"
     : `어제 같은 시각보다 ${fmt(Math.abs(d.diff))} ${d.diff > 0 ? "높아요" : "낮아요"}`;
   const recent = d.recent7;
-  return `${place}<p class="wc-lead">${E(headline)}</p><p>오늘 ${fmt(d.value)} / 어제 ${fmt(d.previous)}</p>${recent.computed === false || !Number.isFinite(recent.mean) ? '<p>최근 7일 비교 자료가 없어요.</p>' : `<p>최근 7일 같은 시각 평균 ${fmt(recent.mean)} · ${cmpWord(recent.diff)}</p>${recent.days < 7 ? '<p class="wc-note">일부 날짜 자료가 없어 있는 날만 비교했어요.</p>' : ''}`}${d.extras.map(x => `<p>${E(x.label)} 어제보다 ${sg(x.diff, x.unit)}</p>`).join("")}`;
+  return `${place}<p class="wc-lead">${E(headline)}</p><p>오늘 ${fmt(d.value)} / 어제 ${fmt(d.previous)}</p>${recent.computed === false || !Number.isFinite(recent.mean) ? '<p>최근 7일 비교 자료가 없어요.</p>' : `<p>최근 7일 같은 시각 평균 ${fmt(recent.mean)} · ${cmpWord(recent.diff)}</p>${recent.days < 7 ? '<p class="wc-note">일부 날짜 자료가 없어 있는 날만 비교했어요.</p>' : ''}`}${d.extras.map(x => `<p>${E(x.label)} 어제보다 ${E(diffWord(x.diff, x.unit))}</p>`).join("")}`;
 }
 function mainBattleHtml(d) {
   const partial = d.window && d.rows.some(r => r.samples > 0 && r.samples < d.window.expected);
@@ -300,7 +314,10 @@ export function mountWeatherContext(
           : +date.slice(5, 7) <= 11
             ? "입동"
             : "동지";
+  const month = +date.slice(5, 7),
+    coldSeason = month >= 11 || month <= 3; // 추운 철엔 '더 따뜻한 날'이 이기는 날
   root.classList.add("wc");
+  if (!showEvidence) root.classList.add("wc-app"); // 이날 앱 안: 다른 카드와 같은 글꼴·색
   root.dataset.noCarouselSwipe = "true";
   root.innerHTML = `<h2>${{ today: "어제와 최근 날씨에 비하면", battle: "내 기준으로 날씨 배틀", season: "절기·복날 날씨 이야기" }[mode]}</h2>${
     mode === "today"
@@ -312,7 +329,7 @@ export function mountWeatherContext(
               )
                 .map(
                   ([k, v]) =>
-                    `<label class="wc-check"><input type="checkbox" name="criteria" value="${k}"${k === "warmer" ? "" : " checked"}>${E(v)}</label>`,
+                    `<label class="wc-check"><input type="checkbox" name="criteria" value="${k}"${k === (coldSeason ? "cooler" : "warmer") ? "" : " checked"}>${E(v)}</label>`,
                 )
                 .join("")}</div></fieldset>`
             : ""
@@ -392,7 +409,11 @@ export function mountWeatherContext(
     get("/api/stations")
       .then((d) => {
         if (stopped) return;
-        const rows = Array.isArray(d) ? d : d.data || d.stations || []; // /api/stations 는 { data: [...] }
+        const all = Array.isArray(d) ? d : d.data || d.stations || []; // /api/stations 는 { data: [...] }
+        // 꺼 둔 지점은 빼고(지역 선택 화면과 같게), 앱에서는 이야기를 보는 권역 대표 지점만 번호 순으로 보여 준다.
+        const on = all.filter((s) => s.enabled !== false && s.enabled !== 0 && s.enabled !== "0");
+        const hubs = showEvidence ? [] : on.filter((s) => s.is_hub === true || s.is_hub === 1);
+        const rows = (hubs.length ? hubs : on).slice().sort((a, b) => Number(a.station_id) - Number(b.station_id));
         const sel = form.querySelector("[name=station]");
         if (rows.length)
           sel.innerHTML = rows

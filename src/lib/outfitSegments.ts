@@ -272,7 +272,13 @@ export function buildOutfitHeadline(
   if (!today) return null;
   const { current, dayMax, dayMin } = asTodayExtras(today);
   const items: string[] = [];
-  if (current && fin(current.ta)) items.push(wearOf(current.ta));
+  // 아래 구간별 가이드와 같은 규칙: 앞으로 12시간 중 가장 추운 시각 기온으로 겉옷을 고른다
+  // (지금 기온만 보면 머리말은 '코트', 아래 구간은 모두 '패딩'처럼 엇갈렸다).
+  const nextTas = [
+    ...(current && fin(current.ta) ? [current.ta as number] : []),
+    ...(forecast?.hours || []).slice(0, 12).map((h) => h.ta).filter(fin),
+  ];
+  if (nextTas.length) items.push(wearOf(Math.min(...nextTas)));
   if (fin(dayMax) && fin(dayMin) && dayMax! - dayMin! >= 10) {
     items.push(`일교차 ${Math.round((dayMax! - dayMin!) * 10) / 10}℃, 겉옷`);
   }

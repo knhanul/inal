@@ -48,7 +48,7 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
   // 처음 8곳(권역 대표) 순서로 권역별로 묶는다. 대표 지점이 맨 앞, 나머지는 가나다순.
   // 위치를 확인했으면 '가까운 순' 한 묶음.
   const searching = searchQuery.trim() !== '';
-  const groups: Array<{ key: string; name: string; items: typeof filteredStations }> = distances
+  const grouped: Array<{ key: string; name: string; items: typeof filteredStations }> = distances
     ? [{ key: 'near', name: '가까운 순', items: filteredStations }]
     : (() => {
         const m = new Map<string, typeof filteredStations>();
@@ -65,8 +65,18 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
             items: [...items].sort((a, b) => (a.id === hub ? -1 : b.id === hub ? 1 : a.name.localeCompare(b.name, 'ko'))),
           }));
       })();
+  // 권역마다 한 곳뿐이면(서버에서 대표 지점만 켜 둔 상태) 접는 묶음 대신 한 목록으로 보여 준다.
+  const singleEach = !distances && grouped.length > 0 && grouped.every((g) => g.items.length <= 1);
+  const groups = singleEach
+    ? [{ key: 'all', name: searching ? '찾은 지역' : '지역', items: grouped.flatMap((g) => g.items) }]
+    : grouped;
+  // 검색 예시는 지금 목록에 실제로 있는 이름으로(없는 '동두천·강원'을 예로 들지 않게)
+  const sampleSub = stations.find((st) => !st.isHub);
+  const searchPlaceholder = sampleSub
+    ? `지역·권역 검색 (예: ${sampleSub.name}, ${sampleSub.areaName || '서울권'})`
+    : `지역 검색 (예: ${stations.slice(-2).map((st) => st.name).join(', ') || '부산, 제주'})`;
   const currentHub = hubIdOf(currentStationId);
-  const isOpenArea = (key: string) => distances !== null || searching || (openAreas ? openAreas.has(key) : key === currentHub);
+  const isOpenArea = (key: string) => key === 'all' || distances !== null || searching || (openAreas ? openAreas.has(key) : key === currentHub);
   const toggleArea = (key: string) => {
     const base = openAreas ?? new Set([currentHub]);
     const next = new Set(base);
@@ -125,7 +135,7 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="지역·권역 검색 (예: 동두천, 강원)"
+                placeholder={searchPlaceholder}
                 className="h-11 w-full rounded-xl border border-inal-border bg-inal-surfaceSubtle/60 pl-9 pr-3 text-xs text-inal-text placeholder:text-inal-textSoft focus:border-inal-accent focus:outline-none"
               />
             </div>
@@ -212,7 +222,7 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
               <span className="text-xs font-bold text-inal-text">
                 {g.name} <span className="font-semibold text-inal-textMuted">({g.items.length}곳)</span>
               </span>
-              {!distances && !searching && (
+              {!distances && !searching && g.key !== 'all' && (
                 <ChevronDown className={`h-4 w-4 text-inal-textMuted transition ${isOpenArea(g.key) ? 'rotate-180' : ''}`} />
               )}
             </button>
@@ -278,7 +288,14 @@ export const RegionSelector: React.FC<RegionSelectorProps> = ({
             )}
           </div>
           ))}
-          {groups.length === 0 && <p className="py-6 text-center text-xs text-inal-textMuted">찾는 지역이 없어요.</p>}
+          {(groups.length === 0 || groups.every((g) => g.items.length === 0)) && (
+            <p className="py-6 text-center text-xs leading-relaxed text-inal-textMuted">
+              찾는 지역이 없어요.
+              <br />
+              지금은 {stations.length}곳({stations.slice(0, 4).map((st) => st.name).join('·')}
+              {stations.length > 4 ? ' 등' : ''})을 볼 수 있어요.
+            </p>
+          )}
         </div>
       </div>
     </div>

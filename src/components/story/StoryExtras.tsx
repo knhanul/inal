@@ -80,7 +80,7 @@ export function buildQuiz(stories: StoryCardViewModel[]) {
     const r = (v: number) => Math.round(v * 10) / 10;
     return {
       storyIndex: i,
-      question: `지금 ${d.label || '값'} ${r(d.value)}${d.unit}. ${d.range ? `${d.range}년` : '과거'} 같은 시기 평균과 비교하면?`,
+      question: `${/^(최근|오늘|어제|내일|이번|지난|지금)/.test(d.label || '') ? '' : '지금 '}${d.label || '값'} ${r(d.value)}${d.unit}. ${d.range ? `${d.range}년` : '과거'} 같은 시기 평균과 비교하면?`,
       answer,
       explain: `같은 시기 평균은 ${r(d.mean)}${d.unit}이에요${
         answer === 'similar' ? '. 거의 같아요' : ` (${diff > 0 ? '+' : ''}${r(diff)}${d.unit})`

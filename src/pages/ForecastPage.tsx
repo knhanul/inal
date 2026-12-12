@@ -13,6 +13,7 @@ import {
   findBasisStat,
   degreeToKoreanWindDir,
   formatTemp,
+  formatDiffVsAvg,
   formatWindSpeed,
   isValidNumber,
   MISSING_TEXT,
@@ -37,6 +38,16 @@ interface ForecastPageProps {
   stationId: string;
   basis: BasisId;
   onOpenDetail: (detail: BottomSheetDetailPayload) => void;
+}
+
+/** 풍속을 말로(보퍼트 풍력 계급을 줄여 씀). 5m/s 이상은 이 서비스의 강풍 주의 기준. */
+function windWord(ws: number | null | undefined): string {
+  if (!isValidNumber(ws)) return MISSING_TEXT;
+  if (ws < 0.5) return '바람 거의 없음';
+  if (ws < 1.6) return '약한 바람';
+  if (ws < 5) return '보통 바람';
+  if (ws < 9) return '강풍 주의';
+  return '아주 센 바람';
 }
 
 export const ForecastPage: React.FC<ForecastPageProps> = ({ stationId, onOpenDetail }) => {
@@ -142,16 +153,18 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({ stationId, onOpenDet
         title={`${station.name} 시간별 바람(풍향·풍속) 예보`}
         summary="풍향·풍속 예보 · 5m/s 이상 강풍 주의"
         provenance={{ kind: 'fcst', sourceName: '기상청 바람 예보', referenceTime: windHours[0]?.base || '', note: '풍속 5m/s 이상은 강풍 주의 구간으로 표시합니다.' }}
-        rows={windHours.slice(0, 5).map((w, idx) => {
+        rows={windHours.slice(0, 5).map((w, idx, arr) => {
           const dir = degreeToKoreanWindDir(w.vec) || MISSING_TEXT;
           const hh = w.time ? `${Number(w.time.slice(11, 13))}시` : `+${idx + 1}시간`;
-          const isStrong = isValidNumber(w.ws) && w.ws >= 5;
+          const src = w.source || '단기예보';
+          // 예보 종류는 처음 줄과 종류가 바뀌는 줄에만(줄마다 '초단기예보'가 되풀이되지 않게)
+          const showSrc = idx === 0 || (arr[idx - 1].source || '단기예보') !== src;
           return {
             id: `${w.time}-${idx}`,
             title: `${hh} · ${dir}`,
-            subtitle: w.source || '단기예보',
+            subtitle: showSrc ? src : undefined,
             primaryText: formatWindSpeed(w.ws),
-            secondaryText: isStrong ? '강풍 주의' : '보통 바람',
+            secondaryText: windWord(w.ws),
           };
         })}
         detail={detail12h}
@@ -199,7 +212,7 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({ stationId, onOpenDet
       <ForecastCard
         key="daily-1-5"
         title={`${station.name} 이번 주 일별 예보 (1~${firstHalf.length}일)`}
-        subtitle="일별 최저·최고 · 강수확률 · 평년 대비"
+        subtitle="일별 최저·최고 · 강수확률 · 예년 대비"
         provenance={{ kind: 'fcst', sourceName: '단기·중기예보 결합', referenceTime: vilageBase || '최신 발표' }}
         dailyItems={firstHalf}
         detail={detail10d}
@@ -207,7 +220,7 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({ stationId, onOpenDet
       />,
       <ForecastCard
         key="daily-6-10"
-        title={`${station.name} 중기 일별 예보 (${firstHalf.length + 1}~${dailyItems.length}일)`}
+        title={`${station.name} 중기 일별 예보 (${firstHalf.length + 1}~${firstHalf.length + secondHalf.length}일)`}
         subtitle="다음 주 기온·강수 전망"
         provenance={{ kind: 'fcst', sourceName: '기상청 중기예보', referenceTime: midBase || '하루 2회 발표' }}
         dailyItems={secondHalf}
@@ -226,14 +239,14 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({ stationId, onOpenDet
             title: '오늘 최고기온 예보 비교',
             subtitle: `${dayRange} 평균 ${formatTemp(dayMaxCmp?.mean)}`,
             primaryText: `예보 ${formatTemp(dayMax?.value)}`,
-            secondaryText: `평년 대비 ${formatTemp(dayMaxCmp?.diff, true)}`,
+            secondaryText: formatDiffVsAvg(dayMaxCmp?.diff),
           },
           {
             id: 'cmp-min-all',
             title: '오늘 최저기온 예보 비교',
             subtitle: `${dayRange} 평균 ${formatTemp(dayMinCmp?.mean)}`,
             primaryText: `예보 ${formatTemp(dayMin?.value)}`,
-            secondaryText: `평년 대비 ${formatTemp(dayMinCmp?.diff, true)}`,
+            secondaryText: formatDiffVsAvg(dayMinCmp?.diff),
           },
         ]}
         detail={detail10d}

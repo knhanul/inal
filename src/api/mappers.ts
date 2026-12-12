@@ -28,6 +28,13 @@ export function isValidNumber(val: unknown): val is number {
   return typeof val === 'number' && !Number.isNaN(val) && Number.isFinite(val);
 }
 
+/** 평균과의 차이를 말로: '평균과 같아요' / '평균보다 2.8℃ 높아요'(값 앞의 '지금 0℃'가 기온처럼 읽히지 않게) */
+export function formatDiffVsAvg(diff: number | null | undefined): string {
+  if (!isValidNumber(diff)) return MISSING_TEXT;
+  if (Math.abs(diff) < 0.05) return '평균과 같아요';
+  return `평균보다 ${Math.abs(diff).toFixed(1)}℃ ${diff > 0 ? '높아요' : '낮아요'}`;
+}
+
 export function formatTemp(val: number | null | undefined, showPlus = false): string {
   if (!isValidNumber(val)) return MISSING_TEXT;
   const rounded = Math.round(val * 10) / 10;
@@ -67,7 +74,7 @@ export function resolveConditionTheme(
   const skyStr = String(sky ?? '');
   if (ptyStr.includes('눈') || pty === 3 || pty === 7) return 'snow';
   if (ptyStr.includes('비') || ptyStr.includes('소나기') || pty === 1 || pty === 2 || pty === 4 || pty === 5 || pty === 6) return 'rain';
-  if (skyStr.includes('흐림') || skyStr.includes('구름') || sky === 3 || sky === 4) return 'cloudy';
+  if (skyStr.includes('흐림') || skyStr.includes('흐리') || skyStr.includes('구름') || sky === 3 || sky === 4) return 'cloudy';
   if (typeof hour === 'number' && (hour < 6 || hour >= 20)) return 'night';
   return 'sunny';
 }
@@ -628,7 +635,11 @@ export function mapForecastDaysToViewModels(
     const popVal = isValidNumber(d.popMax) ? d.popMax : isValidNumber(d.pop) ? d.pop! : null;
     const skyLabel = d.skyName || d.sky || d.wf || null;
     const ptyLabel = d.ptyName || null;
-    const condTheme = resolveConditionTheme(ptyLabel || d.ptyCode, skyLabel || d.skyCode, 12);
+    // 중기예보 날씨는 '오전 / 오후'(예: '흐리고 비 / 맑음')로 온다. 비·눈이 든 쪽을 아이콘으로 써서
+    // 강수확률 60%인데 해 아이콘이 뜨지 않게 한다. 비·눈 말이 없어도 강수확률이 높으면 해 대신 구름.
+    const wetWord = skyLabel && /비|눈|소나기/.test(skyLabel) ? skyLabel : null;
+    let condTheme = resolveConditionTheme(ptyLabel || wetWord || d.ptyCode, skyLabel || d.skyCode, 12);
+    if (condTheme === 'sunny' && isValidNumber(popVal) && popVal >= 60) condTheme = 'cloudy';
     const hasPty = ptyLabel && ptyLabel !== '없음';
     const cmpMaxAll = findBasisStat(d.maxCmp, 'all');
     const cmpMinAll = findBasisStat(d.minCmp, 'all');

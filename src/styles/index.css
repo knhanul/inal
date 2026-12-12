@@ -131,3 +131,16 @@ button.it-btn:focus-visible {
 .card-track > * {
   scroll-snap-stop: always;
 }
+
+/* '크게 보기': rem 글자는 html 크기로 커지지만, 픽셀로 정한 작은 글자(text-[11px] 등)는 그대로라 따로 키운다. */
+html[data-font-scale='large'] .text-\[9px\] { font-size: 11px; }
+html[data-font-scale='large'] .text-\[10px\] { font-size: 12px; }
+html[data-font-scale='large'] .text-\[10\.5px\] { font-size: 12.5px; }
+html[data-font-scale='large'] .text-\[11px\] { font-size: 13px; }
+html[data-font-scale='large'] .text-\[12px\] { font-size: 14px; }
+html[data-font-scale='large'] .text-\[13px\] { font-size: 15px; }
+html[data-font-scale='large'] .text-\[14px\] { font-size: 16px; }
+html[data-font-scale='large'] .text-\[15px\] { font-size: 17px; }
+html[data-font-scale='large'] .text-\[16px\] { font-size: 18px; }
+html[data-font-scale='large'] .wc.wc-app { font-size: 15.5px; }
+html[data-font-scale='large'] .wc.wc-app .wc-note { font-size: 13.5px; }

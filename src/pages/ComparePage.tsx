@@ -3,7 +3,7 @@ import { AreaNote } from '../components/common/AreaNote';
 import React from 'react';
 import type { BasisId } from '../types/api';
 import type { BottomSheetDetailPayload } from '../types/viewmodel';
-import { regionTableHasLong, regionRowDelta, regionDeltaText, type RegionTableRow } from '../lib/regionDelta';
+import { regionTableHasLong, regionRowDelta, regionDeltaText, signedDelta, type RegionTableRow } from '../lib/regionDelta';
 import { BASIS_OPTIONS, DAILY_FROM_YEAR, HUB_IDS, getStationById } from '../api/endpoints';
 import {
   useRtRegionsQuery,
@@ -22,6 +22,7 @@ import {
   formatRainfall,
   formatWindSpeed,
   isValidNumber,
+  formatDiffVsAvg,
 } from '../api/mappers';
 import { buildYearlyCompareView } from '../lib/yearlyCompare';
 import { CardCarousel } from '../components/common/CardCarousel';
@@ -58,6 +59,28 @@ export const seasonalQuestion = (q: string, month = new Date().getMonth() + 1): 
   if (summer) return q.replace(/평소보다 추울까\?/, '평소보다 덜 더울까?');
   return q;
 };
+
+/**
+ * 질문을 계절에 맞게 바꿨으면 답도 같은 말로 바꿔요(서버가 예전 말로 답해도 맞게).
+ * 겨울 '덜 추울까?' → '평소보다 조금 더워요'를 '평소보다 조금 덜 추워요'로, 여름 '덜 더울까?' → '추워요'를 '덜 더워요'로.
+ */
+export const seasonalAnswer = (question: string, answer: string): string => {
+  if (!answer) return answer;
+  if (question.includes('덜 추울까')) {
+    if (/덜 추워요|더 추워요/.test(answer)) return answer;
+    if (answer.includes('더워요')) return answer.replace('더워요', '덜 추워요');
+    return answer.replace('추워요', '더 추워요');
+  }
+  if (question.includes('덜 더울까')) {
+    if (/덜 더워요|더 더워요/.test(answer)) return answer;
+    if (answer.includes('추워요')) return answer.replace('추워요', '덜 더워요');
+    return answer.replace('더워요', '더 더워요');
+  }
+  return answer;
+};
+
+/** 더위 시작 질문은 더위 철(3~9월)에만 보여 줘요(12월에 '올해 더위는 일찍 시작했을까?'가 보이지 않게). */
+const inHeatSeason = (month = new Date().getMonth() + 1) => month >= 3 && month <= 9;
 
 /** 숫자 앞에 무엇인지 붙여요: 예보로만 만든 값은 '예보 기온', 실황이 섞이면 '실황+예보 기온'. */
 const valueLabel = (kind?: string, unit?: string): string => {
@@ -194,9 +217,9 @@ export const ComparePage: React.FC<ComparePageProps> = ({
         summary={activeDist.summary || `${activeDist.periodLabel} 같은 시기·시각 평균 대비 ${formatTemp(activeDist.diff, true)} 차이입니다.`}
         provenance={{ kind: 'stats', sourceName: `ASOS 정시 관측 (${activeDist.periodLabel})`, referenceTime: `표본 ${activeDist.sampleCount ?? '-'}개` }}
         metrics={[
-          { label: `${basisMeta.label} 평균`, valueText: formatTemp(activeDist.mean), subText: `지금 ${formatTemp(activeDist.diff, true)}`, isMissing: !isValidNumber(activeDist.mean), highlight: 'warm' },
+          { label: `${basisMeta.label} 평균`, valueText: formatTemp(activeDist.mean), subText: formatDiffVsAvg(activeDist.diff), isMissing: !isValidNumber(activeDist.mean), highlight: 'warm' },
           { label: '보통 범위', valueText: isValidNumber(activeDist.p10) && isValidNumber(activeDist.p90) ? `${activeDist.p10}~${activeDist.p90}℃` : '자료 없음', isMissing: !isValidNumber(activeDist.p10) },
-          { label: '역대 순위', valueText: isValidNumber(activeDist.rank) ? `상위 ${activeDist.rank}위` : '자료 없음', isMissing: !isValidNumber(activeDist.rank) },
+          { label: '역대 순위', valueText: isValidNumber(activeDist.rank) ? (isValidNumber(activeDist.sampleCount) ? `${activeDist.sampleCount}개 중 따뜻한 쪽 ${activeDist.rank}위` : `따뜻한 쪽 ${activeDist.rank}위`) : '자료 없음', isMissing: !isValidNumber(activeDist.rank) },
         ]}
         detail={{
           id: `compare-dist-${stationId}-${basis}`,
@@ -218,12 +241,18 @@ export const ComparePage: React.FC<ComparePageProps> = ({
 
     const raw = yearlyQuery.data.data;
     const view = buildYearlyCompareView(raw, basis, hubStation.name, yearlyExpanded);
+    // 서버는 끝난 달(예: 12월에는 11월)로 비교한다. 이번 달이 아니면 '지난달'이라고 밝혀 12월에 '11월'이 뜬 이유를 알 수 있게.
+    const pm = /^(\d{1,2})월$/.exec(view.periodLabel);
+    const nowMonth = new Date().getMonth() + 1;
+    const isLastMonth = pm !== null && Number(pm[1]) === (nowMonth === 1 ? 12 : nowMonth - 1);
+    const yearlyTitle = isLastMonth ? view.title.replace(` ${view.periodLabel} `, ` 지난달(${view.periodLabel}) `) : view.title;
+    const yearlySummary = isLastMonth ? `이번 달은 아직 끝나지 않아 지난달 한 달로 비교해요. ${view.summary}` : view.summary;
 
     return (
       <ComparisonCard
         badgeText="연도별 비교"
-        title={view.title}
-        summary={view.summary}
+        title={yearlyTitle}
+        summary={yearlySummary}
         provenance={{ kind: 'stats', sourceName: raw.source || '기상청 ASOS 공식 일자료', referenceTime: view.fromYear && view.toYear ? `${view.fromYear}~${view.toYear}` : '', isDevFallback: yearlyQuery.data.isDevFallback }}
         rows={view.shown.map((r) => ({
           id: String(r.year),
@@ -299,7 +328,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
         ? tableRows.map((r, idx) => ({
             id: `reg-row-${idx}`,
             title: String(r.metric || `항목 ${idx + 1}`),
-            subtitle: `부산 ${r.m159 ?? '-'}${r.unit ?? ''} (${regionRowDelta(r, '159', dOpts).value ?? '-'}) · 제주 ${r.m184 ?? '-'}${r.unit ?? ''} (${regionRowDelta(r, '184', dOpts).value ?? '-'})`,
+            subtitle: `부산 ${r.m159 ?? '-'}${r.unit ?? ''} (${deltaBaseLabel} 대비 ${signedDelta(regionRowDelta(r, '159', dOpts).value, String(r.unit ?? ''))}) · 제주 ${r.m184 ?? '-'}${r.unit ?? ''} (${signedDelta(regionRowDelta(r, '184', dOpts).value, String(r.unit ?? ''))})`,
             primaryText: `서울 ${r.m108 ?? '-'}${r.unit ?? ''}`,
             secondaryText: regionDeltaText(regionRowDelta(r, '108', dOpts), String(r.unit ?? ''), legacyLabel),
           }))
@@ -322,7 +351,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
             return {
               id: m.metric?.id || `reg-m-${idx}`,
               title: m.metric?.label || `항목 ${idx + 1}`,
-              subtitle: `부산 ${fmtVal(s159)} (${fmtDelta(s159)}) · 제주 ${fmtVal(s184)} (${fmtDelta(s184)})`,
+              subtitle: `부산 ${fmtVal(s159)} (${deltaBaseLabel} 대비 ${fmtDelta(s159)}) · 제주 ${fmtVal(s184)} (${fmtDelta(s184)})`,
               primaryText: `서울 ${fmtVal(s108)}`,
               secondaryText: `${deltaBaseLabel} 대비 ${fmtDelta(s108)}${s108?.deltaLong && deltaBaseLabel !== legacyLabel && isValidNumber(s108.delta?.delta) ? ` (${legacyLabel} 대비 ${sgn(Math.round((s108.delta?.delta as number) * 10) / 10, unit)})` : ''}`,
             };
@@ -345,7 +374,7 @@ export const ComparePage: React.FC<ComparePageProps> = ({
     if (lifeQuery.isError || !lifeQuery.data) return <ErrorState title="생활 속 날씨를 불러오지 못했어요" onRetry={() => lifeQuery.refetch()} />;
 
     const raw = lifeQuery.data.data;
-    const items = raw.items || [];
+    const items = (raw.items || []).filter((item) => item.id !== 'heat-start' || inHeatSeason());
 
     return (
       <ComparisonCard
@@ -363,11 +392,12 @@ export const ComparePage: React.FC<ComparePageProps> = ({
             basis?: string;
             diffLevel?: { phrase?: string };
           };
+          const title = seasonalQuestion(item.name || itemAny.q || '생활 날씨');
           return {
             id: item.id,
-            title: seasonalQuestion(item.name || itemAny.q || '생활 날씨'),
-            subtitle: item.comment || itemAny.answer || itemAny.basis || '',
-            primaryText: item.level || itemAny.diffLevel?.phrase || '-',
+            title,
+            subtitle: item.comment || (itemAny.answer ? seasonalAnswer(title, itemAny.answer) : '') || itemAny.basis || '',
+            primaryText: item.level || (itemAny.diffLevel?.phrase ? seasonalAnswer(title, itemAny.diffLevel.phrase) : '-'),
             secondaryText:
               item.valueText ||
               (itemAny.value !== undefined && itemAny.value !== null
@@ -483,12 +513,22 @@ export const ComparePage: React.FC<ComparePageProps> = ({
     });
 
     const recordItems = [...mappedRecDays, ...mappedEvents];
+    // 기록을 찾은 기간은 서버가 준 값 그대로(일자료라 보통 1970~)
+    const recordRange = (() => {
+      for (const d of recRaw.days || []) {
+        const ps = (d as unknown as { periods?: Array<{ id: string; range?: string }> }).periods;
+        const p = ps?.find((x) => x.id === basis) || ps?.[0];
+        if (p?.range) return p.range;
+      }
+      return '';
+    })();
 
     return (
       <RecordCard
-        title={`${hubStation.name} 날씨 기록 · 계절 신호 · 30일 비 달력`}
-        subtitle="역대 극값 · 계절 신호 · 최근 30일 강수"
-        provenance={{ kind: 'stats', sourceName: '기상청 ASOS 공식 일자료 (1990~2025)', referenceTime: '어제까지 집계', note: '극값·계절 신호·30일 비 달력은 ASOS 공식 일자료 기준입니다.' }}
+        // 30일 비 요약이 없을 때 제목에 '30일 비 달력'을 넣지 않는다(달력은 '비 기록' 카드에 따로 있음).
+        title={`${hubStation.name} 날씨 기록 · 계절 신호${cal ? ' · 최근 30일 비' : ''}`}
+        subtitle={cal ? '역대 극값 · 계절 신호 · 최근 30일 강수' : '역대 극값 · 계절 신호'}
+        provenance={{ kind: 'stats', sourceName: `기상청 ASOS 공식 일자료 (${recordRange || `${DAILY_FROM_YEAR}~`})`, referenceTime: '어제까지 집계', note: '극값·계절 신호는 ASOS 공식 일자료 기준입니다.' }}
         records={recordItems}
         rainCalendarSummary={
           cal

@@ -71,11 +71,11 @@ test('지역별 비교: dl(1970년대 대비)을 크게, 1990년대 대비는 �
   const hasLong = R.regionTableHasLong([row]);
   assert.equal(hasLong, true);
   const o = { hasLong, fallbackBase: '1990년대', legacyLabel: '1990년대' };
-  assert.equal(R.regionDeltaText(R.regionRowDelta(row, '108', o), '℃'), '1970년대 대비 1.2℃ (1990년대 대비 0.9℃)');
+  assert.equal(R.regionDeltaText(R.regionRowDelta(row, '108', o), '℃'), '1970년대 대비 +1.2℃ (1990년대 대비 +0.9℃)');
   assert.equal(R.regionRowDelta(row, '159', o).value, 1);
   const same = { ...row, dl108: 0.9, base: '1990년대' };
-  assert.equal(R.regionDeltaText(R.regionRowDelta(same, '108', o), '℃'), '1990년대 대비 0.9℃');
+  assert.equal(R.regionDeltaText(R.regionRowDelta(same, '108', o), '℃'), '1990년대 대비 +0.9℃');
   const old = { metric: '평균기온', unit: '℃', m108: 15.2, d108: 0.9 };
   const oo = { hasLong: R.regionTableHasLong([old]), fallbackBase: '1990년대', legacyLabel: '1990년대' };
-  assert.equal(R.regionDeltaText(R.regionRowDelta(old, '108', oo), '℃'), '1990년대 대비 0.9℃');
+  assert.equal(R.regionDeltaText(R.regionRowDelta(old, '108', oo), '℃'), '1990년대 대비 +0.9℃');
 });

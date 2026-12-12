@@ -27,11 +27,13 @@ function dayKeyOf(ms: number | null): string {
 
 function dayLabelOf(ms: number | null, firstKey: string, idx: number): string {
   if (ms === null) return '';
-  if (idx === 0) return '오늘';
-  if (idx === 1) return '내일';
-  if (idx === 2) return '모레';
+  // 탭 이름을 한 가지 방식으로: '오늘 12/12', '내일 12/13', '모레 12/14', '12/15(월)'
   const kst = new Date(ms + 9 * 3600 * 1000);
-  return `${kst.getUTCMonth() + 1}/${kst.getUTCDate()}`;
+  const md = `${kst.getUTCMonth() + 1}/${kst.getUTCDate()}`;
+  if (idx === 0) return `오늘 ${md}`;
+  if (idx === 1) return `내일 ${md}`;
+  if (idx === 2) return `모레 ${md}`;
+  return `${md}(${'일월화수목금토'[kst.getUTCDay()]})`;
 }
 
 export const Forecast72Chart: React.FC<Forecast72ChartProps> = ({ slots, slotTimesMs, stationName }) => {
@@ -122,7 +124,7 @@ export const Forecast72Chart: React.FC<Forecast72ChartProps> = ({ slots, slotTim
     const key = dayKeyOf(firstT);
     if (key !== lastKey) {
       lastKey = key;
-      dayMarks.push({ x: xOf(firstT), label: g.label });
+      dayMarks.push({ x: xOf(firstT), label: g.label.split(' ')[0] });
     }
   });
 
@@ -264,12 +266,12 @@ export const Forecast72Chart: React.FC<Forecast72ChartProps> = ({ slots, slotTim
             return (
               <text
                 key={`ht-${d.t}`}
-                x={xOf(d.t)}
+                x={Math.max(10, Math.min(xOf(d.t), W - 12))}
                 y={H - 17}
                 fontSize={8.5}
                 fontWeight={600}
                 fill="var(--inal-text-soft)"
-                textAnchor="middle"
+                textAnchor={xOf(d.t) > W - 14 ? 'end' : 'middle'}
               >
                 {kst.getUTCHours()}시
               </text>
@@ -280,7 +282,7 @@ export const Forecast72Chart: React.FC<Forecast72ChartProps> = ({ slots, slotTim
           {dayMarks.map((m, i) => (
             <text
               key={`dl-${i}`}
-              x={Math.max(3, Math.min(m.x + 3, W - 32))}
+              x={Math.max(3, Math.min(m.x + 3, W - 44))}
               y={H - 3}
               fontSize={9}
               fontWeight={800}

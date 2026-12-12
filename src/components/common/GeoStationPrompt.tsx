@@ -10,6 +10,7 @@ import {
   locateNearestStation,
   type GeoError,
 } from '../../lib/geoStation';
+import { holdInstallPrompt } from '../../lib/installPrompt';
 
 // 주소(공유 링크 등)에 지점이 들어 있었고 저장된 지점과 다르면, 이번 방문에서는 위치로 바꾸지 않는다.
 const URL_LOCK: boolean = (() => {
@@ -84,6 +85,13 @@ export const GeoStationPrompt: React.FC<Props> = ({ stationId, stationSource, on
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 위치 안내가 떠 있는 동안에는 하단 설치 안내를 숨겨, 첫 화면에 안내가 두 개 겹치지 않게 한다.
+  const visible = state.kind !== 'hidden';
+  useEffect(() => {
+    holdInstallPrompt(visible);
+    return () => holdInstallPrompt(false);
+  }, [visible]);
 
   // '…로 맞췄어요'는 잠깐 보여 주고 사라진다.
   useEffect(() => {
