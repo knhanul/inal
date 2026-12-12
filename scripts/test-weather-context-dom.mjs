@@ -84,7 +84,10 @@ test("battle controls submit actual opponent, criteria and period; empty selecti
   assert.equal(q.get("opponent"), "custom");
   assert.equal(q.get("date2"), "2024-02-29");
   assert.equal(q.get("period"), "all");
-  assert.equal(q.get("criteria"), "cooler,dry,calm");
+  // 추운 철(11~3월)엔 '더 따뜻한 날'이, 그 밖엔 '더 시원한 날'이 기본으로 켜진다(오늘 날짜 기준).
+  const kstMonth = +new Date(Date.now() + 9 * 3600e3).toISOString().slice(5, 7);
+  const cold = kstMonth >= 11 || kstMonth <= 3;
+  assert.equal(q.get("criteria"), cold ? "warmer,dry,calm" : "cooler,dry,calm");
   root.querySelector(".wc-last").click();
   await ready(root);
   assert.equal(form.elements.date1.value, "2026-11-06");
