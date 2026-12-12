@@ -1,5 +1,6 @@
 import type { BasisId } from './api';
 import type { DataProvenance, DistributionBand, WeatherConditionTheme } from './domain';
+import type { RainInfo } from '../api/rainIntensity';
 
 export type MainTabId = 'today' | 'forecast' | 'compare' | 'story';
 
@@ -95,6 +96,8 @@ export interface HourlyTimelineSlotViewModel {
   dayLabel?: string;
   /** 이 칸의 실제 시각(ms). 72시간 그래프를 실제 시간 간격대로 그릴 때 쓴다. */
   timeMs?: number | null;
+  /** 시간당 강수량·적설과 기상청 강도 말. 비·눈이 없으면 level 0 */
+  rain?: RainInfo;
 }
 
 export interface DailyForecastItemViewModel {

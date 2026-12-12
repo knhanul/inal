@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import type { HourlyTimelineSlotViewModel } from '../../types/viewmodel';
 import { WeatherIcon } from '../common/WeatherIcon';
+import { RainCellText } from '../common/RainMeter';
 
 interface Forecast72ChartProps {
   slots: HourlyTimelineSlotViewModel[];
@@ -68,6 +69,8 @@ export const Forecast72Chart: React.FC<Forecast72ChartProps> = ({ slots, slotTim
       return Math.abs(((t - t0) / 3600000) % 3) < 0.01;
     });
   }, [dayGroup, slotTimesMs]);
+  // 고른 날 칸 중 비·눈이 있으면 칸마다 강수량을 붙인다(그 시각 1시간 값).
+  const chipsHaveRain = dayChips.some((j) => (slots?.[j]?.rain?.level ?? 0) > 0);
 
   if (!slots || slots.length === 0) {
     return (
@@ -315,7 +318,11 @@ export const Forecast72Chart: React.FC<Forecast72ChartProps> = ({ slots, slotTim
           </span>
         </span>
         <span className="shrink-0 tabular-nums text-inal-textMuted">
-          <b className="text-inal-text">{sel.tempText}</b> · 강수 {sel.popText} · {sel.windText}
+          <b className="text-inal-text">{sel.tempText}</b> · 강수 {sel.popText}
+          {sel.rain && sel.rain.level > 0 && (
+            <b className="text-sky-800"> {sel.rain.amountText} {sel.rain.intensityText}</b>
+          )}{' '}
+          · {sel.windText}
         </span>
       </div>
 
@@ -350,7 +357,7 @@ export const Forecast72Chart: React.FC<Forecast72ChartProps> = ({ slots, slotTim
       <div data-no-carousel-swipe="true" className="flex gap-1">
         {dayChips.map((i) => {
           const s = slots[i];
-          const isHighPop = (s.popValue ?? 0) >= 60;
+          const isHighPop = (s.popValue ?? 0) >= 60 || (s.rain?.level ?? 0) > 0;
           const isSel = i === selected;
           return (
             <button
@@ -381,6 +388,7 @@ export const Forecast72Chart: React.FC<Forecast72ChartProps> = ({ slots, slotTim
               >
                 {s.popText}
               </span>
+              {chipsHaveRain && <RainCellText rain={s.rain} compact />}
             </button>
           );
         })}

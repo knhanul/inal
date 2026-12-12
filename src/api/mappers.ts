@@ -19,6 +19,7 @@ import type {
   HourlyTimelineSlotViewModel,
   DailyForecastItemViewModel,
 } from '../types/viewmodel';
+import { describeRain } from './rainIntensity';
 
 export const MISSING_TEXT = '자료 없음';
 
@@ -484,6 +485,12 @@ export function mapForecastHoursToTimeline(
       if (hasPty) popText = ptyLabel!;
       else if (pcp === '강수 없음' || ptyLabel === '없음') popText = '없음';
     }
+    const rain = describeRain({
+      pcpText: item.pcp,
+      pcpMm: item.pcpMm,
+      snoText: item.sno,
+      ptyLabel: hasPty ? ptyLabel : null,
+    });
     let dayLabel: string | undefined;
     const day = item.time?.slice(0, 10);
     if (day && firstDay && day !== firstDay && (idx === 0 || list[idx - 1].time?.slice(0, 10) !== day)) {
@@ -505,6 +512,7 @@ export function mapForecastHoursToTimeline(
       isStepStart,
       dayLabel,
       timeMs: ms,
+      rain,
     };
   });
 }

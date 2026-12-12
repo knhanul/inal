@@ -163,6 +163,10 @@ export interface ApiRtForecastHourItem {
   hm: number | null;
   ws: number | null;
   pcp: number | string | null;
+  /** 숫자로 읽히는 시간당 강수량(mm). '1mm 미만'·'30.0~50.0mm' 같은 범위 표기면 null */
+  pcpMm?: number | null;
+  /** 시간당 신적설('적설 없음', '1cm 미만', '2cm'). 단기예보에만 있음 */
+  sno?: string | null;
   pty: number | string | null;
   pop: number | null;
   sky: number | string | null;

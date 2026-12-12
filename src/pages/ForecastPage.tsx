@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { BasisId } from '../types/api';
-import type { BottomSheetDetailPayload } from '../types/viewmodel';
+import type { BottomSheetDetailPayload, HourlyTimelineSlotViewModel } from '../types/viewmodel';
 import {
   useRtForecastQuery,
   useRtForecastWindQuery,
@@ -18,12 +18,20 @@ import {
   MISSING_TEXT,
 } from '../api/mappers';
 import { DAILY_FROM_YEAR, getStationById } from '../api/endpoints';
+import { RAIN_SCALE_TEXT } from '../api/rainIntensity';
 import { CardCarousel } from '../components/common/CardCarousel';
 import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
 import { ErrorState } from '../components/common/ErrorState';
 import { ForecastCard } from '../components/cards/ForecastCard';
 import { Forecast72Chart } from '../components/cards/Forecast72Chart';
 import { ComparisonCard } from '../components/cards/ComparisonCard';
+
+/** 상세 표에 붙일 강수량·강도(예: ' · 4mm 비'). 비가 없으면 빈 글자 */
+function rainSuffix(s: HourlyTimelineSlotViewModel): string {
+  const r = s.rain;
+  if (!r || r.level === 0) return '';
+  return ` · ${r.amountText} ${r.intensityText}`;
+}
 
 interface ForecastPageProps {
   stationId: string;
@@ -69,7 +77,7 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({ stationId, onOpenDet
         unit: '℃',
         points: slots12h.map((s) => ({ label: s.timeLabel, primaryValue: s.tempValue, kind: 'fcst' })),
       },
-      tableRows: slots12h.map((s) => ({ label: s.timeLabel, col1: s.tempText, col2: `강수 ${s.popText}`, col3: `바람 ${s.windText}` })),
+      tableRows: slots12h.map((s) => ({ label: s.timeLabel, col1: s.tempText, col2: `강수 ${s.popText}${rainSuffix(s)}`, col3: `바람 ${s.windText}` })),
       explanationBody: [
         `초단기예보 발표: ${ultraBase || '확인 중'} / 단기예보 발표: ${vilageBase || '확인 중'}`,
       ],
@@ -95,12 +103,13 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({ stationId, onOpenDet
       tableRows: slots72h.map((s) => ({
         label: `${s.dayLabel ? `${s.dayLabel} ` : ''}${s.timeLabel}${(s.stepHours ?? 1) >= 3 ? ' (3시간)' : ''}`,
         col1: s.tempText,
-        col2: `강수 ${s.popText}`,
+        col2: `강수 ${s.popText}${rainSuffix(s)}`,
         col3: `바람 ${s.windText}`,
       })),
       explanationBody: [
         `초단기예보 발표: ${ultraBase || '확인 중'} / 단기예보 발표: ${vilageBase || '확인 중'}`,
         '지금 시각 칸은 초단기예보라 강수확률이 없어서 강수 형태(없음·비 등)로 표시합니다.',
+        `강수량은 그 시각 1시간 값이에요. 기상청 기준: ${RAIN_SCALE_TEXT}`,
       ],
     };
 
