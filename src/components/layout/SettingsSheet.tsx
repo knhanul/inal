@@ -1,4 +1,5 @@
 import React from 'react';
+import { InstallSettingsRow } from '../common/InstallBanner';
 import { X, ExternalLink, RotateCcw } from 'lucide-react';
 import { ASOS_STATIONS, BASIS_OPTIONS } from '../../api/endpoints';
 import type { BasisId } from '../../types/api';
@@ -49,6 +50,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         </div>
 
         <div className="overflow-y-auto px-5 py-4 space-y-5">
+          <div>
+            <span className="block text-xs font-bold text-inal-text">앱으로 쓰기</span>
+            <div className="mt-2">
+              <InstallSettingsRow />
+            </div>
+          </div>
           <div>
             <label className="block text-xs font-bold text-inal-text">과거 비교 기간 기본값</label>
             <div className="mt-2 grid grid-cols-3 gap-2">

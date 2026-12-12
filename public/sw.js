@@ -1,5 +1,5 @@
-const STATIC_CACHE_NAME = 'inal-static-v4';
-const PRECACHE_URLS = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icons/inal-icon.svg'];
+const STATIC_CACHE_NAME = 'inal-static-v5';
+const PRECACHE_URLS = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icons/inal-icon.svg', '/icons/inal-icon-192.png', '/icons/inal-icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

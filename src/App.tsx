@@ -13,6 +13,7 @@ import { ForecastPage } from './pages/ForecastPage';
 import { ComparePage } from './pages/ComparePage';
 import { StoryPage } from './pages/StoryPage';
 import { useRtStoriesQuery } from './hooks/useWeatherQueries';
+import { InstallBanner } from './components/common/InstallBanner';
 import { mapApiStoriesToViewModels } from './api/mappers';
 import { hasUnseenStories, useStoryProgress } from './lib/storyProgress';
 
@@ -112,6 +113,8 @@ export const App: React.FC = () => {
         />
       )}
       {activeTab === 'story' && <StoryPage stationId={settings.stationId} onOpenDetail={setActiveDetail} />}
+
+      <InstallBanner />
 
       <RegionSelector
         isOpen={isRegionOpen}
