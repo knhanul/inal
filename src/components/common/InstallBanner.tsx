@@ -2,7 +2,7 @@ import React from 'react';
 import { Download, Share, X } from 'lucide-react';
 import { dismissInstallPrompt, promptInstall, useInstallPrompt } from '../../lib/installPrompt';
 
-/** 하단 탭 바로 위에 뜨는 '홈 화면에 추가' 안내(설치할 수 있을 때만, 닫으면 30일 동안 안 보임). */
+/** 하단 탭 바로 위에 뜨는 '홈 화면에 추가' 안내(설치할 수 있을 때만, 닫으면 7일 동안 안 보임). */
 export const InstallBanner: React.FC = () => {
   const { mode, dismissed, installed } = useInstallPrompt();
   if (installed || dismissed || mode === 'none') return null;

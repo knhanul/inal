@@ -12,7 +12,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 const DISMISS_KEY = 'inal.installPrompt.dismissedAt.v1';
-const DISMISS_DAYS = 30;
+const DISMISS_DAYS = 7;
 
 type InstallState = {
   /** 'prompt': 버튼으로 설치 창을 띄울 수 있음, 'ios': 방법을 글로 안내, 'none': 보여 줄 것 없음 */
