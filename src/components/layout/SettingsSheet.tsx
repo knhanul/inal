@@ -25,7 +25,11 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onClose,
 }) => {
   if (!isOpen) return null;
-  const pcWebUrl = import.meta.env.VITE_PC_WEB_URL || 'https://weather.nuni.co.kr';
+  // 스마트폰에서 weather.nuni.co.kr 을 열면 서버가 inal 로 되돌려 보내므로, desktop=1 로 '웹 그대로 보기'(쿠키 유지)를 켠다.
+  const pcWebUrl = (() => {
+    const base = import.meta.env.VITE_PC_WEB_URL || 'https://weather.nuni.co.kr';
+    return base + (base.includes('?') ? '&' : '?') + 'desktop=1';
+  })();
 
   return (
     <div
@@ -135,7 +139,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 rel="noopener noreferrer"
                 className="touch-target inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-inal-text px-3 py-2.5 text-xs font-semibold text-white transition active:scale-95"
               >
-                <span>PC 상세 서비스 (원자료·CSV) 이동</span>
+                <span>웹 버전 보기 (상세·원자료·CSV)</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
               <button

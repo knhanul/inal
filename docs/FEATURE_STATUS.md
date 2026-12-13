@@ -17,7 +17,7 @@
 | **공통 컴포넌트** | `LoadingSkeleton`, `EmptyState`, `ErrorState` (카드별 독립 재시도 지원) | 완료 | `src/components/common/*` |
 | **공통 컴포넌트** | `DataSourceLabel` (실황 관측 / 초단기·단기·중기예보 / ASOS 과거 통계 구분 배지) | 완료 | `src/components/common/DataSourceLabel.tsx` |
 | **지역 & 설정** | `RegionSelector` (8대 ASOS 관측지점 검색·선택, 실시간 기온/편차 미리보기, 최근 지역) | 완료 | `src/components/layout/RegionSelector.tsx` |
-| **지역 & 설정** | `SettingsSheet` (기본 지역, 비교 기간 기본값 `all`/`r10`/`r5`, 글자 크기, PC 상세 서비스 이동) | 완료 | `src/components/layout/SettingsSheet.tsx` |
+| **지역 & 설정** | `SettingsSheet` (기본 지역, 비교 기간 기본값 `all`/`r10`/`r5`, 글자 크기, 웹 버전 보기) | 완료 | `src/components/layout/SettingsSheet.tsx` |
 | **보안 & 프록시** | 읽기 전용 GET 화이트리스트 API 프록시 (`server/proxy.mjs`) | 완료 | `server/proxy.mjs` |
 | **PWA & 미리보기** | `manifest.webmanifest`, `sw.js`, 벡터 아이콘, 독립 실행형 `mobile-preview.html` | 완료 | `public/*` |
 
@@ -54,5 +54,5 @@
 
 ## 3. 의도적 미연결(차단) 및 후속 개발 사항
 - **관리자·수집·DB 변경 기능 차단**: `자료수집`, `미적재 현황`, `수집이력`, `관측지점 관리`, `공급원 인증키`, `사용자 관리`는 기존 시스템 보호 원칙에 따라 프록시에서 403/405 차단합니다.
-- **대용량 원자료 표 및 CSV 내려받기 (`날씨 자료실`)**: 모바일 화면 대신 설정 시트의 'PC 상세 서비스(`https://weather.nuni.co.kr`)로 이동' 링크로 연결합니다.
+- **대용량 원자료 표 및 CSV 내려받기 (`날씨 자료실`)**: 모바일 화면 대신 설정 시트의 '웹 버전 보기'(`https://weather.nuni.co.kr/?desktop=1`, desktop=1 로 모바일 자동 이동을 끄고 쿠키로 유지) 링크로 연결합니다.
 - **후속 확장 과제**: 카카오 로그인 연동 서버 설정 동기화(`SettingsSyncAdapter` 인터페이스 기구현), 카카오톡 공유 카드 연동(`share-api.mjs`).
