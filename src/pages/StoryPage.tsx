@@ -1,7 +1,7 @@
 import { useArea } from '../hooks/useStations';
 import { AreaNote } from '../components/common/AreaNote';
 import { WeatherContextPanel } from '../components/cards/WeatherContextPanel';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Swords, CalendarHeart, CalendarDays, ChevronRight, HelpCircle, Plus, X } from 'lucide-react';
 import type { BottomSheetDetailPayload, StoryCardViewModel } from '../types/viewmodel';
 import type { ApiCalendarEvent } from '../types/api';
@@ -20,7 +20,7 @@ import {
 } from '../hooks/useWeatherQueries';
 import { mapApiStoriesToViewModels } from '../api/mappers';
 import { StoryViewer } from '../components/story/StoryViewer';
-import { WeatherQuizCard, StoryDexCard, SavedStoriesCard, MyDatesCard } from '../components/story/StoryExtras';
+import { WeatherQuizCard, MyDatesCard } from '../components/story/StoryExtras';
 import { hasUnseenStories, markStoriesSeen, useStoryProgress } from '../lib/storyProgress';
 import { eventsOfYear, sameMonthDayEvents, shortEventLabel } from '../lib/calendarEvents';
 import { resolveSeriesTargetFromSearch, seriesTargetForEvent, seriesTargetKey } from '../lib/dateSeries';
@@ -45,7 +45,6 @@ const STORY_TAB_LABELS = [
   '날씨 배틀',
   '절기·복날',
   '과거 같은 날·기록',
-  '도감·저장·내 날짜',
 ];
 /** '날짜로 보는 날씨' 카드 자리(칩 순서) */
 const DATE_CARD_INDEX = 2;
@@ -108,6 +107,8 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId: selectedStation
   const [selectedDay, setSelectedDay] = useState(() => new Date().getDate());
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [jump, setJump] = useState<{ index: number; nonce: number } | null>(null);
+  // 내 날짜의 '날씨 보기'를 누르면 같은 칩 위쪽 날짜 카드로 올려 보낸다
+  const dateCardRef = useRef<HTMLDivElement>(null);
   const storiesQuery = useRtStoriesQuery(stationId, true);
   const todayStories = useMemo(() => mapApiStoriesToViewModels(storiesQuery.data?.data), [storiesQuery.data]);
   const progress = useStoryProgress();
@@ -904,22 +905,21 @@ export const StoryPage: React.FC<StoryPageProps> = ({ stationId: selectedStation
         {[
           <React.Fragment key="story-today">{renderTodayStoriesCard()}</React.Fragment>,
           <React.Fragment key="story-questions">{renderQuestionsCard()}</React.Fragment>,
-          <React.Fragment key="story-date">{renderDateWeatherCard()}</React.Fragment>,
-          <React.Fragment key="story-battle"><WeatherContextPanel stationId={stationId} mode="battle" /><details><summary className="p-3 text-sm">기존 날짜별 상세 비교</summary>{renderWeatherBattleCard()}</details></React.Fragment>,
-          <React.Fragment key="story-season"><WeatherContextPanel stationId={stationId} mode="season" /></React.Fragment>,
-          <React.Fragment key="story-records">{renderHistoricalRecordsStoryCard()}</React.Fragment>,
-          <div key="story-mine" className="space-y-3">
-            <StoryDexCard />
-            <SavedStoriesCard stationId={stationId} />
+          <div key="story-date" className="space-y-3">
+            <div ref={dateCardRef} className="scroll-mt-24">{renderDateWeatherCard()}</div>
+            {/* 내 날짜: '날씨 보기'를 누르면 바로 위 날짜 카드가 그 날짜로 바뀐다 */}
             <MyDatesCard
               onPick={(m, d) => {
                 if (seriesTarget) exitSeriesMode();
                 setSelectedMonth(m);
                 setSelectedDay(d);
-                setJump({ index: DATE_CARD_INDEX, nonce: Date.now() });
+                dateCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }}
             />
           </div>,
+          <React.Fragment key="story-battle"><WeatherContextPanel stationId={stationId} mode="battle" /><details><summary className="p-3 text-sm">기존 날짜별 상세 비교</summary>{renderWeatherBattleCard()}</details></React.Fragment>,
+          <React.Fragment key="story-season"><WeatherContextPanel stationId={stationId} mode="season" /></React.Fragment>,
+          <React.Fragment key="story-records">{renderHistoricalRecordsStoryCard()}</React.Fragment>,
         ]}
       </CardCarousel>
       {viewerIndex !== null && todayStories.length > 0 && (

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { X, Share2, Star, ChevronRight } from 'lucide-react';
+import { X, Share2, ChevronRight } from 'lucide-react';
 import type { StoryCardViewModel, StoryDistChart } from '../../types/viewmodel';
-import { markStoriesSeen, toggleSavedStory, useStoryProgress, isStorySaved } from '../../lib/storyProgress';
+import { markStoriesSeen } from '../../lib/storyProgress';
 import { shareText, storyShareUrl } from '../../lib/share';
 import { isValidNumber } from '../../api/mappers';
 
@@ -61,7 +61,6 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ stories, startIndex = 
   const total = stories.length + 1; // 마지막 장 = 더 보기
   const [idx, setIdx] = useState(Math.min(startIndex, total - 1));
   const [toast, setToast] = useState<string | null>(null);
-  const progress = useStoryProgress();
   const touchX = useRef<number | null>(null);
 
   const go = useCallback((d: number) => setIdx((i) => Math.max(0, Math.min(total - 1, i + d))), [total]);
@@ -93,19 +92,12 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ stories, startIndex = 
   }, [toast]);
 
   const story = stories[idx];
-  const saved = story ? isStorySaved(story.id, progress) : false;
 
   const onShare = async () => {
     if (!story) return;
     const r = await shareText({ title: `이날 · ${stationName} ${story.title}`, text: story.summary, url: storyShareUrl(stationId) });
     if (r === 'copied') setToast('글을 복사했어요. 원하는 곳에 붙여 넣어 보세요');
     else if (r === 'failed') setToast('공유하지 못했어요');
-  };
-
-  const onSave = () => {
-    if (!story) return;
-    toggleSavedStory({ id: story.id, title: story.title, summary: story.summary, stationName });
-    setToast(saved ? '저장을 취소했어요' : '이야기 탭 맨 아래에 저장했어요');
   };
 
   return (
@@ -180,15 +172,6 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({ stories, startIndex = 
 
         {story && (
           <div className="flex items-center justify-center gap-3 px-6 pt-3">
-            <button
-              type="button"
-              onClick={onSave}
-              aria-pressed={saved}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-white/20 py-3 text-[14px] font-bold"
-            >
-              <Star className={`h-4 w-4 ${saved ? 'fill-amber-300 text-amber-300' : ''}`} />
-              {saved ? '저장됨' : '저장'}
-            </button>
             <button
               type="button"
               onClick={onShare}

@@ -82,7 +82,7 @@ export interface StoryCardViewModel {
   tags: string[];
   provenance: DataProvenance;
   detail: BottomSheetDetailPayload;
-  /** 이야기 종류(도감 칸). 예: 'R02', 'now-anomaly', 'ytd-rain' */
+  /** 이야기 종류(서버 규칙). 예: 'R02', 'now-anomaly', 'ytd-rain' */
   ruleId?: string;
   /** 같은 내용인지 가리는 해시(새 이야기 표시) */
   materialHash?: string;

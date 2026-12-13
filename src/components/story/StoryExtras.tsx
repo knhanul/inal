@@ -1,18 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronRight, Sparkles, Star, Trash2, CalendarHeart, Plus, Share2 } from 'lucide-react';
+import { ChevronRight, Sparkles, Trash2, CalendarHeart, Plus } from 'lucide-react';
 import type { StoryCardViewModel } from '../../types/viewmodel';
 import {
-  DEX_KINDS,
   addMyDate,
   hasUnseenStories,
   quizStreak,
   recordQuizAnswer,
   removeMyDate,
   todayKey,
-  toggleSavedStory,
   useStoryProgress,
 } from '../../lib/storyProgress';
-import { shareText, storyShareUrl } from '../../lib/share';
 import { isValidNumber } from '../../api/mappers';
 
 const card = 'rounded-card border border-inal-border bg-inal-surface p-5 shadow-card';
@@ -146,90 +143,7 @@ export const WeatherQuizCard: React.FC<{ stories: StoryCardViewModel[]; onOpenSt
   );
 };
 
-/** 이야기 도감: 본 이야기 종류가 채워지고, 못 본 칸은 힌트만 보인다. */
-export const StoryDexCard: React.FC = () => {
-  const progress = useStoryProgress();
-  const found = DEX_KINDS.filter((k) => progress.dex[k.id]).length;
-  return (
-    <article className={card}>
-      <div className="flex items-center justify-between">
-        <h3 className="text-[15px] font-bold text-inal-text">이야기 도감</h3>
-        <span className="text-[12px] font-bold tabular-nums text-inal-accent">
-          {found}/{DEX_KINDS.length}
-        </span>
-      </div>
-      <p className="mt-1 text-[12px] text-inal-textMuted">날씨가 특별한 날마다 새 이야기가 열려요. 이 기기에만 저장돼요.</p>
-      <div className="mt-3 grid grid-cols-3 gap-1.5">
-        {DEX_KINDS.map((k) => {
-          const at = progress.dex[k.id];
-          return (
-            <div
-              key={k.id}
-              className={`rounded-xl border px-2 py-2 text-center ${
-                at ? 'border-inal-accent/40 bg-inal-accentSoft' : 'border-dashed border-inal-border bg-inal-surfaceSubtle/50'
-              }`}
-              title={at ? `${at}에 처음 봤어요` : k.hint}
-            >
-              <span className={`block text-[11px] font-bold leading-tight ${at ? 'text-inal-text' : 'text-inal-textSoft'}`}>{at ? k.name : '?'}</span>
-              <span className="mt-0.5 block text-[9px] leading-tight text-inal-textSoft">{at ? at.slice(5).replace('-', '/') : k.hint}</span>
-            </div>
-          );
-        })}
-      </div>
-    </article>
-  );
-};
-
-/** 저장한 이야기 */
-export const SavedStoriesCard: React.FC<{ stationId: string }> = ({ stationId }) => {
-  const progress = useStoryProgress();
-  const [note, setNote] = useState<string | null>(null);
-  return (
-    <article className={card}>
-      <h3 className="flex items-center gap-1.5 text-[15px] font-bold text-inal-text">
-        <Star className="h-4 w-4 text-amber-500" aria-hidden="true" /> 저장한 이야기
-      </h3>
-      {progress.saved.length === 0 ? (
-        <p className="mt-2 text-[12px] text-inal-textMuted">이야기를 넘겨 볼 때 ‘저장’을 누르면 여기에 모여요.</p>
-      ) : (
-        <ul className="mt-2 divide-y divide-inal-border">
-          {progress.saved.map((s) => (
-            <li key={s.id} className="flex items-start gap-2 py-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-bold leading-snug text-inal-text">{s.title}</p>
-                <p className="mt-0.5 text-[11px] text-inal-textSoft">
-                  {s.stationName} · {s.savedAt}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label={`${s.title} 공유`}
-                onClick={async () => {
-                  const r = await shareText({ title: `이날 · ${s.stationName} ${s.title}`, text: s.summary, url: storyShareUrl(stationId) });
-                  setNote(r === 'copied' ? '글을 복사했어요' : r === 'failed' ? '공유하지 못했어요' : null);
-                }}
-                className="touch-target inline-flex items-center justify-center text-inal-textMuted"
-              >
-                <Share2 className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-label={`${s.title} 저장 취소`}
-                onClick={() => toggleSavedStory(s)}
-                className="touch-target inline-flex items-center justify-center text-inal-textMuted"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {note && <p role="status" className="mt-1 text-[11px] text-inal-textMuted">{note}</p>}
-    </article>
-  );
-};
-
-/** 내 날짜: 생일·기념일을 저장해 두면 그날 아침 오늘의 한 줄에 나오고, 날짜로 보는 날씨에서 바로 볼 수 있다. */
+/** 내 날짜: 생일·기념일을 저장해 두면 그날 아침 오늘의 한 줄에 나오고, '날짜로 보는 날씨' 칩(날짜 카드 바로 아래)에서 바로 볼 수 있다. */
 export const MyDatesCard: React.FC<{ onPick: (month: number, day: number) => void }> = ({ onPick }) => {
   const progress = useStoryProgress();
   const [month, setMonth] = useState(new Date().getMonth() + 1);
